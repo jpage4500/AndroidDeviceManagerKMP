@@ -359,3 +359,6 @@
 11/19
 - macOS: the Dock icon hides while the app is only in the menu bar
 - macOS: fixed the Dock and ⌘-Tab icon showing shrunk on a grey tile
+
+11/30
+- Connect: fixed a crash on opening it after a wireless device was remembered twice
