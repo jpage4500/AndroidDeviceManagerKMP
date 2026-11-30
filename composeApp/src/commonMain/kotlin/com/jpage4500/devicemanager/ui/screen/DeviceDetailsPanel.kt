@@ -62,13 +62,8 @@ fun DeviceDetailsPanel(
             Modifier.fillMaxWidth().padding(start = Dimens.gapLarge, end = Dimens.gap, top = Dimens.rowPadding, bottom = Dimens.rowPadding),
             verticalAlignment = Alignment.Top,
         ) {
-            Box(
-                Modifier
-                    .padding(top = Dimens.liveDot)
-                    .size(Dimens.stateDot)
-                    .clip(CircleShape)
-                    .background(device.stateColor(busy))
-            )
+            // centred on the title line, where the dot was
+            DeviceStateMark(device, busy, Modifier.padding(top = Dimens.liveDot / 2))
             Spacer(Modifier.width(Dimens.navGap))
             Column(Modifier.weight(1f)) {
                 Text(

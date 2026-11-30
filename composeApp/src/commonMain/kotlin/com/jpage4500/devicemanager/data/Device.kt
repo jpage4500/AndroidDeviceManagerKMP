@@ -18,6 +18,11 @@ data class Device(
      * Empty only for a device nothing has stamped yet, which is how a transport builds one.
      */
     val connectionId: String = "",
+    /**
+     * the Device Manager server this device is read through, or null when it's on this machine —
+     * stamped on with [connectionId]. What the Server column and a row's server icon show.
+     */
+    val serverName: String? = null,
     /** what the adb server says the transport is doing — see [DeviceState]. */
     val state: DeviceState = DeviceState.UNKNOWN,
     /** the long-form fields `host:devices-l` carries, so a name is known before any getprop. */

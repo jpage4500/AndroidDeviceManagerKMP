@@ -102,9 +102,12 @@ object CommandManager {
     private suspend fun runOne(command: String, deviceId: String) {
         val started = DateUtils.nowMs()
         update(deviceId) { it.copy(startedMs = started) }
-        val result = DeviceManager.runCommand(deviceId, "$command\necho $EXIT_MARK$?")
+        // a route that can't take a second line gets the command alone, and no exit code back
+        val marked = DeviceManager.connectionFor(deviceId)?.supportsMultilineShell != false
+        val result = DeviceManager.runCommand(deviceId, if (marked) "$command\necho $EXIT_MARK$?" else command)
         val lines = result.getOrNull()?.lines()?.map { it.trimEnd('\r') }.orEmpty()
-        // no mark is a command that ended the shell itself (`exit 3`) — its status is unknown, not bad
+        // no mark is a command that ended the shell itself (`exit 3`), or a route that never sent one —
+        // its status is unknown, not bad
         val code = lines.lastOrNull { it.startsWith(EXIT_MARK) }?.removePrefix(EXIT_MARK)?.trim()?.toIntOrNull()
         val output = result.fold(
             onSuccess = { lines.filterNot { it.startsWith(EXIT_MARK) }.dropLastWhile { it.isBlank() } },

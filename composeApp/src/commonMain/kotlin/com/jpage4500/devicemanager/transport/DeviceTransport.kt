@@ -64,6 +64,24 @@ interface DeviceTransport {
      */
     val hasDeviceDetails: Boolean get() = false
 
+    /**
+     * the Device Manager server this connection reads devices through, as it names itself — null
+     * for anything that reaches devices on this machine. Stamped onto each [Device] beside its
+     * connection, so a row can say where it is.
+     */
+    val serverName: String? get() = null
+
+    /**
+     * whether [exec] hands its text to a shell on the device whole, newlines and all.
+     *
+     * An adb server does — `shell:` gives the device's `sh` the full string — which is what lets the
+     * Commands page put `echo $?` on a line after the command to read its exit code. A Swing Device
+     * Manager server does not: its `/api/execute` splits the command on spaces and jadb quotes each
+     * word, so `dumpsys battery\necho …` asks `dumpsys` for a service named `battery\necho`. Only
+     * the command as typed is safe to send there, and its exit code is unknown.
+     */
+    val supportsMultilineShell: Boolean get() = true
+
     /** run a shell command and return what it printed. */
     suspend fun exec(serial: String, command: String): Result<String>
 

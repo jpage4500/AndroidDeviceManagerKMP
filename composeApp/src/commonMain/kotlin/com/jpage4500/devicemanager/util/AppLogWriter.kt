@@ -77,9 +77,10 @@ open class AppLogWriter : LogWriter() {
             logToConsole(dateStr, severity, threadId, tag, throwable.stackTraceToString())
         }
 
-        // INFO and above go to the file; debug mode drops that to DEBUG. verbose never does — the
-        // http body log alone would fill 2 MB during a fleet refresh
-        val fileSeverity = if (SettingsManager.getBoolean(AppPref.DEBUG_MODE)) Severity.Debug else Severity.Info
+        // INFO and above go to the file; debug mode drops that to DEBUG. verbose never does unless
+        // asked for by name — the http body log alone would fill 2 MB during a fleet refresh
+        val fileSeverity = fileLogLevel
+            ?: if (SettingsManager.getBoolean(AppPref.DEBUG_MODE)) Severity.Debug else Severity.Info
         if (severity >= fileSeverity) {
             val formattedMessage = "$dateStr [${getSeverityDesc(severity)}] $threadId $appTag: $message\n"
             StorageManager.writeFile(PATH_LOGS, FILE_LOG, formattedMessage, append = true) { isOk ->
@@ -99,6 +100,14 @@ open class AppLogWriter : LogWriter() {
         message: String,
     ) {
         println("$timeStr [${getSeverityDesc(severity)}] $threadId $tag: $message")
+    }
+
+    companion object {
+        /**
+         * the file's level for this run, over the debug-mode setting — the headless server's
+         * `--log-level`. Not saved: a service passes it again on every start.
+         */
+        var fileLogLevel: Severity? = null
     }
 
     protected fun getSeverityDesc(severity: Severity): String = when (severity) {

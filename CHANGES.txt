@@ -368,3 +368,9 @@
 - Commands, Scripts: a wrap button on the output toggles line wrapping
 - Commands, Scripts: drag the divider between the device rows and the output to resize them
 - Commands: drag the edge of the saved commands list to resize it
+- Commands: fixed commands failing when connected to a Swing Device Manager server
+- Desktop: run with --server to share devices headless, with no window
+- Desktop: run-headless.sh installs the headless server as a Linux service
+- Devices: a Server column, hidden by default, names the server a device is read through
+- Devices: a server's devices show a server icon in place of the status dot
+- Devices: fixed a server's devices showing as Not responding

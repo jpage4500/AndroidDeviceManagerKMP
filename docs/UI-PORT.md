@@ -87,7 +87,9 @@ is in the selection bar, the row's menu, or both.
 **Chips** count problems, so the row reads as the desk's health — on a good day it's All on its own.
 Past All: Needs attention (offline, unauthorized, booting; red dot), Not charging (USB, battery read,
 drawing no power — a bad hub port), Low battery (≤ 20%), Low storage (≥ 90% used) and Not responding
-(online but unheard from for three details-refresh cycles), each with an amber dot. A chip shows only
+(online but unheard from for three details-refresh cycles), each with an amber dot. Not responding
+leaves out a server's devices: their last-heard time is the server's own read, on its schedule and
+clock — a Swing server reads details hourly, so every one of its devices would count within minutes. A chip shows only
 while it would narrow the list — not at 0, and not when it matches every device — except the one
 that's on. How a device is connected is a column to sort by, not a chip.
 
@@ -353,7 +355,8 @@ reports `hasVisualOverflow` — so it writes the fact into a `LocalCellClipped` 
 reads once the pause elapses. Nothing observes that state while composing, so the write during
 layout recomposes nothing. A column whose cell **can't** show its value at any width ignores
 `clipped` and answers regardless: Battery is a bar with no number on it, and Booted shows when a
-device came up rather than how long it has been up.
+device came up rather than how long it has been up. Name answers too on a server's device, with the
+server it is on — the server icon in front of the name stands for it.
 
 The header follows the cells: in a table with tooltips, a column title cut short by a narrow column answers with its whole
 name, and one that fits says nothing. Its `CellTooltip` consumes no pointer events, so the bar's

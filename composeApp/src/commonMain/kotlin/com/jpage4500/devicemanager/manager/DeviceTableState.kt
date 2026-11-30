@@ -30,6 +30,9 @@ object DeviceTableState {
     // not a useful column
     private val COLUMN_MAX = 480.dp
 
+    // in the saved hidden set, a hide-by-default column someone turned on — see loadHidden
+    private const val SHOWN_MARK = "-"
+
     private val _custom = MutableStateFlow(loadCustom())
     /** the columns someone added, in the order they were added. */
     val customColumns: StateFlow<List<CustomColumn>> = _custom.asStateFlow()
@@ -150,9 +153,15 @@ object DeviceTableState {
         saveHidden()
     }
 
+    /**
+     * the hidden ids, plus each hide-by-default column that's showing as `-ID` — see [loadHidden]
+     * for why a shown one needs writing down at all.
+     */
     private fun saveHidden() {
+        val hidden = _hidden.value
+        val shown = DeviceColumn.defaultHidden.map { it.id }.filter { it !in hidden }.map { SHOWN_MARK + it }
         // an empty set clears the pref rather than storing "", which reads back as one bad name
-        SettingsManager.setString(AppPref.HIDDEN_COLUMNS, _hidden.value.takeIf { it.isNotEmpty() }?.joinToString(","))
+        SettingsManager.setString(AppPref.HIDDEN_COLUMNS, (hidden + shown).takeIf { it.isNotEmpty() }?.joinToString(","))
     }
 
     /**
@@ -269,10 +278,20 @@ object DeviceTableState {
     private fun loadOrder(): List<String> =
         SettingsManager.getString(AppPref.COLUMN_ORDER)?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
 
+    /**
+     * the hidden columns, with every hide-by-default column the saved set has never heard of added.
+     *
+     * The saved set lists what was *hidden*, so a hide-by-default column added after it was written
+     * would otherwise show for anyone who had ever touched a column. Shown ones are kept as `-ID`
+     * so they stay known; Booted predates those marks, and keeps whatever was chosen for it.
+     */
     private fun loadHidden(): Set<String> {
-        val stored = SettingsManager.getString(AppPref.HIDDEN_COLUMNS)
-            ?: return DeviceColumn.defaultHidden.mapTo(HashSet()) { it.id }
-        return stored.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val defaults = DeviceColumn.defaultHidden.mapTo(HashSet()) { it.id }
+        val stored = SettingsManager.getString(AppPref.HIDDEN_COLUMNS) ?: return defaults
+        val entries = stored.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val (marks, hidden) = entries.partition { it.startsWith(SHOWN_MARK) }
+        val known = hidden + marks.map { it.removePrefix(SHOWN_MARK) } + DeviceColumn.BOOTED.id
+        return hidden.toSet() + defaults.filter { it !in known }
     }
 
     private fun loadWidths(): Map<String, Dp> =

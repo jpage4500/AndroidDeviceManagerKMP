@@ -86,8 +86,9 @@ fun DeviceScreen(
     val filterFocus = remember { FocusRequester() }
     val copyToClipboard = rememberClipboardCopy()
     val upLabel = stringResource(Res.string.device_up)
+    val onServerLabel = stringResource(Res.string.device_on_server)
     val cellTooltip: (Device, TableColumn, Boolean) -> String? = { row, column, clipped ->
-        deviceTooltip(row, column, clipped, upLabel)
+        deviceTooltip(row, column, clipped, upLabel, onServerLabel)
     }
 
     // the search highlights rather than filters — a device with nothing matching stays in its place,
@@ -399,7 +400,7 @@ private fun DeviceCell(
         // a dot for the state, and — unless the rows are compact — what the device is under its
         // name, or what it's waiting for when it can't be used yet
         DeviceColumn.NAME -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(Dimens.stateDot).clip(CircleShape).background(device.stateColor(busy)))
+            DeviceStateMark(device, busy)
             Spacer(Modifier.width(Dimens.gap))
             if (compact) {
                 TableText(searchHighlighted(device.displayName))
@@ -443,6 +444,24 @@ private fun Device.subtitle(): String = when {
     needsAccepting -> stringResource(Res.string.state_unauthorized)
     !isOnline -> stringResource(Res.string.state_offline)
     else -> model ?: serial
+}
+
+/**
+ * the device's state in front of its name: a dot for one on this machine, a server icon in the same
+ * colour for one read through a Device Manager server. Both sit in the same square, so names line
+ * up either way.
+ */
+@Composable
+fun DeviceStateMark(device: Device, busy: Boolean, modifier: Modifier = Modifier) {
+    val color = device.stateColor(busy)
+    val server = device.serverName
+    Box(modifier.size(Dimens.stateIcon), contentAlignment = Alignment.Center) {
+        if (server != null) {
+            AppIcon(Res.drawable.server, size = Dimens.stateIcon, tint = color, contentDescription = server)
+        } else {
+            Box(Modifier.size(Dimens.stateDot).clip(CircleShape).background(color))
+        }
+    }
 }
 
 /** the device's state as a colour: busy and not-ready both outrank the connection state. */
@@ -563,14 +582,21 @@ private fun AppMenuScope.DeviceMenu(
  * Two columns answer whatever their width, because the cell cannot say it: a battery bar carries no
  * number, and Booted shows *when* a device came up rather than how long it has been up. Everything
  * else answers only when its value didn't fit, which is what makes a tooltip worth leaving on — the
- * Swing table's `getTextIfTruncated`, and the same two exceptions its `DeviceScreen` makes.
+ * Swing table's `getTextIfTruncated`, and the same two exceptions its `DeviceScreen` makes. A
+ * server's device also names the server on its name, which the icon there stands for.
  */
 private fun deviceTooltip(
     device: Device,
     column: TableColumn,
     clipped: Boolean,
     upLabel: String,
+    onServerLabel: String,
 ): String? = when (column) {
+    DeviceColumn.NAME -> listOfNotNull(
+        device.displayName.takeIf { clipped },
+        device.serverName?.let { "$onServerLabel $it" },
+    ).joinToString("\n").ifEmpty { null }
+
     DeviceColumn.BATTERY -> device.batteryLevel?.let { level ->
         val power = device.powerStatus.takeIf { it != PowerStatus.NONE }
         if (power != null) "$level% ($power)" else "$level%"
