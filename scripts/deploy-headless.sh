@@ -1,0 +1,62 @@
+#!/bin/bash
+#######################################################################################################################################
+# Build the fat jar and copy it, with run-headless.sh, to a Linux box to try the headless server
+# before it's released.
+#
+# Usage: deploy-headless.sh [--skip-build] [--run] [user@host] [dir]
+#   user@host     where to copy to (default: $ADM_DEPLOY_HOST, else jpage@192.168.0.160)
+#   dir           folder on that host (default: $ADM_DEPLOY_DIR, else device-manager in its home)
+#   --skip-build  copy the jar already built
+#   --run         then start it over ssh in the foreground (ctrl-c stops it)
+#
+# On the host, run it with the jar as copied — --local keeps run-headless.sh from swapping it for
+# the GitHub release:
+#   ~/device-manager/run-headless.sh --local
+#   ~/device-manager/run-headless.sh --local --install-service
+#######################################################################################################################################
+
+set -e
+
+cd "$(dirname "$0")/.."
+source scripts/lib/common.sh
+
+HOST="${ADM_DEPLOY_HOST:-jpage@192.168.0.160}"
+DIR="${ADM_DEPLOY_DIR:-device-manager}"
+BUILD=1
+RUN=0
+POSITIONAL=()
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --skip-build) BUILD=0; shift ;;
+        --run)        RUN=1; shift ;;
+        -h|--help)    sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -*)           echo "unknown option: $1" >&2; exit 2 ;;
+        *)            POSITIONAL+=("$1"); shift ;;
+    esac
+done
+[ "${#POSITIONAL[@]}" -ge 1 ] && HOST="${POSITIONAL[0]}"
+[ "${#POSITIONAL[@]}" -ge 2 ] && DIR="${POSITIONAL[1]}"
+
+JAR="composeApp/build/libs/adm-all.jar"
+
+if [ "$BUILD" -eq 1 ]; then
+    useJdk21
+    ./gradlew :composeApp:buildExecutableJar
+fi
+[ -f "$JAR" ] || { echo "no jar at $JAR - run without --skip-build" >&2; exit 1; }
+
+echo "copying to $HOST:$DIR/ ..."
+# a stale .version would make a later run without --local think this jar is that release
+ssh "$HOST" "mkdir -p $DIR && rm -f $DIR/.version"
+scp "$JAR" scripts/run-headless.sh "$HOST:$DIR/"
+ssh "$HOST" "chmod 755 $DIR/run-headless.sh"
+
+echo "✅ deployed in ${SECONDS}s"
+
+if [ "$RUN" -eq 1 ]; then
+    # -t so ctrl-c reaches the server
+    exec ssh -t "$HOST" "$DIR/run-headless.sh --local"
+fi
+
+echo "run it with: ssh -t $HOST $DIR/run-headless.sh --local"

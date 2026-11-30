@@ -21,6 +21,7 @@ CHECK_UPDATE=0
 INSTALL_SERVICE=0
 UNINSTALL_SERVICE=0
 SHOW_LOGS=0
+LOCAL=0
 # the Swing app's service name and install folder: installing this over a Swing headless server
 # replaces it in place rather than leaving two servers fighting over one port
 SERVICE="android-device-manager"
@@ -39,6 +40,8 @@ Usage: $SELF [options] [-- extra app args]
       --port PORT      port to serve on (default: 8765, or whatever was used last)
       --token TOKEN    shared secret clients authenticate with (generated if never set)
       --tag TAG        install a specific release tag (default: latest)
+      --local          run the jar already in the install folder, never touching GitHub
+                       (a dev build copied in by deploy-headless.sh)
       --log-level LVL  log file detail: verbose, debug, info (default), warn, error
   -f, --force          re-download even if that version is already installed
       --download-only  install the jar but don't start it
@@ -59,6 +62,7 @@ while [ $# -gt 0 ]; do
         --port)          PORT="${2:?--port needs a port}"; shift 2 ;;
         --token)         TOKEN="${2:?--token needs a token}"; shift 2 ;;
         --tag)           TAG="${2:?--tag needs a tag}"; shift 2 ;;
+        --local)         LOCAL=1; shift ;;
         --log-level)     LOG_LEVEL="${2:?--log-level needs a level}"; shift 2 ;;
         -f|--force)      FORCE=1; shift ;;
         --download-only) DOWNLOAD_ONLY=1; shift ;;
@@ -134,8 +138,12 @@ api() {
 JAR="$INSTALL_DIR/$ASSET"
 STAMP="$INSTALL_DIR/.version"
 
-# resolve the release tag
-if [ -z "$TAG" ]; then
+# resolve the release tag - a local jar has none, and must not be replaced by a download
+if [ "$LOCAL" -eq 1 ]; then
+    [ -f "$JAR" ] || { echo "--local: no jar at $JAR" >&2; exit 1; }
+    if [ "$CHECK_UPDATE" -eq 1 ]; then echo "up to date"; exit 1; fi
+    echo "running the local jar $JAR"
+elif [ -z "$TAG" ]; then
     echo "looking up latest release of $REPO..."
     if JSON=$(api "https://api.github.com/repos/$REPO/releases/latest"); then
         if command -v jq >/dev/null; then
@@ -161,7 +169,9 @@ if [ "$CHECK_UPDATE" -eq 1 ]; then
     exit 1
 fi
 
-if [ -n "$TAG" ] && [ "$TAG" != "null" ]; then
+if [ "$LOCAL" -eq 1 ]; then
+    :
+elif [ -n "$TAG" ] && [ "$TAG" != "null" ]; then
     if [ "$FORCE" -eq 0 ] && [ -f "$JAR" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$TAG" ]; then
         echo "$TAG is already installed at $JAR"
     else
@@ -229,6 +239,7 @@ if [ "$INSTALL_SERVICE" -eq 1 ]; then
     EXEC="$(unit_quote "$SCRIPT" exec) --dir $(unit_quote "$INSTALL_DIR" exec)"
     RUN_ARGS=""
     [ -n "$PINNED_TAG" ] && RUN_ARGS=" --tag $(unit_quote "$PINNED_TAG" exec)"
+    [ "$LOCAL" -eq 1 ] && RUN_ARGS="$RUN_ARGS --local"
     RUN_ARGS="$RUN_ARGS --"
     for a in "${APP_ARGS[@]+"${APP_ARGS[@]}"}"; do RUN_ARGS="$RUN_ARGS $(unit_quote "$a" exec)"; done
     SVC_USER=$(id -un)
@@ -283,10 +294,10 @@ EOF
     $SUDO systemctl daemon-reload
     $SUDO systemctl enable "$SERVICE.service"
     $SUDO systemctl restart "$SERVICE.service"
-    if [ -z "$PINNED_TAG" ]; then
+    if [ -z "$PINNED_TAG" ] && [ "$LOCAL" -eq 0 ]; then
         $SUDO systemctl enable --now "$SERVICE-update.timer"
     else
-        # pinned to a tag - nothing to update to
+        # pinned to a tag or a local jar - nothing to update to
         $SUDO systemctl disable --now "$SERVICE-update.timer" 2>/dev/null || true
     fi
 

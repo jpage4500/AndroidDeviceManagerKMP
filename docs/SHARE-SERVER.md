@@ -70,6 +70,16 @@ curl -fsSL https://raw.githubusercontent.com/jpage4500/AndroidDeviceManagerKMP/m
   token doesn't carry over — the Swing app keeps its settings elsewhere — so pass the old one with
   `--token` to keep its clients connected.
 - Needs Java 17+ and `adb` on `PATH`.
+- `--local` runs the jar already in the install folder and never touches GitHub; a service
+  installed with it carries it and gets no update timer.
+
+### Trying a dev build: `scripts/deploy-headless.sh`
+
+Builds `adm-all.jar` and copies it with `run-headless.sh` to `jpage@192.168.0.160:~/device-manager/`
+(override with `user@host [dir]`, or `ADM_DEPLOY_HOST` / `ADM_DEPLOY_DIR`). It deletes the folder's
+`.version`, so a later run without `--local` downloads the release rather than taking this jar for
+it. `--run` starts it over ssh; otherwise run `~/device-manager/run-headless.sh --local` there.
+`--skip-build` copies the jar already built.
 
 ## Where the code is
 
