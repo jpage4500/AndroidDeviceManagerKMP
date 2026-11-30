@@ -280,9 +280,6 @@ object Dimens {
     val appColumnUsed = 120.dp
     // Scripts: the list down the left, and the results table's fixed columns
     val scriptListWidth = 260.dp
-    // Commands: the saved and recent list down the left — wider than Scripts', a command is longer
-    // than a script's name
-    val commandListWidth = 300.dp
     val resultDeviceWidth = 180.dp
     val resultStateWidth = 90.dp
     val resultExitWidth = 56.dp

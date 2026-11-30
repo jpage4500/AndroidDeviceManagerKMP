@@ -987,6 +987,18 @@ newline (`echo "press ENTER"; read`) or bash's `read -p` — which prints nothin
 terminal — isn't detected; for those the output pane of a running script has a reply field whose Enter
 sends a line, empty or not.
 
+**The output pane is one `Text`, not a `LazyColumn` of lines.** `SelectionContainer` can't survive
+the selectable holding a selection's anchor going away: with a lazy list, dragging or shift-clicking
+after that line had scrolled off or been replaced by the next run threw `NoSuchElementException:
+Cannot find value for key` from inside Compose and took the app down. Output is capped at 2,000
+lines a device, so laying it all out is affordable; the pane is keyed by device and run start, so a
+new run drops the old selection. At the right end of its "Output · device" title, a wrap toggle
+(`RUN_OUTPUT_WRAP`, on to start; off scrolls sideways) and a copy button that copies the whole
+output, not only what is on screen. The device rows and the output split at a divider you drag
+(`RUN_RESULTS_PCT`, 50% to start), one setting shared by Commands and Scripts. On Commands the
+saved and recent list down the left is dragged wider or narrower too (`COMMAND_LIST_WIDTH`, 300 dp to
+start, between `Dimens.splitterMin` and `splitterMax`).
+
 `ScriptHost` is the `expect`: `supported` is false on Android and iOS, so the sidebar leaves the page
 out. On desktop a script runs through its own `#!` interpreter when that file exists, else
 `/bin/sh` — through an interpreter either way, so a missing `+x` doesn't matter, and by its own

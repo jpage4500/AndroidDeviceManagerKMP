@@ -92,6 +92,9 @@
     <string name="run_state_failed">Failed</string>
     <string name="run_output">Output · %1$s</string>
     <string name="run_no_output">No output</string>
+    <string name="run_copy_output">Copy output</string>
+    <string name="run_wrap_output">Wrap long lines</string>
+    <string name="run_output_copied">Output copied</string>
     <string name="run_pick_result">Click a device above to see its output</string>
     <string name="scripts_note">Runs once, with each device's serial as $1 $2 ….</string>
     <string name="scripts_copied">Script copied</string>

@@ -362,3 +362,9 @@
 
 11/30
 - Connect: fixed a crash on opening it after a wireless device was remembered twice
+- Commands, Scripts: fixed a crash on selecting text in a run's output
+- Commands, Scripts: a copy button on the output copies all of it
+- Commands, Scripts: the output has scrollbars
+- Commands, Scripts: a wrap button on the output toggles line wrapping
+- Commands, Scripts: drag the divider between the device rows and the output to resize them
+- Commands: drag the edge of the saved commands list to resize it

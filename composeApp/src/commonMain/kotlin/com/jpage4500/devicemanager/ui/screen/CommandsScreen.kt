@@ -13,10 +13,14 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
+import com.jpage4500.devicemanager.data.*
 import com.jpage4500.devicemanager.manager.*
 import com.jpage4500.devicemanager.resources.*
 import com.jpage4500.devicemanager.ui.components.*
 import com.jpage4500.devicemanager.ui.theme.*
+import com.jpage4500.devicemanager.util.*
+import kotlin.math.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -43,6 +47,8 @@ fun CommandsScreen() {
     var loaded by remember { mutableStateOf<String?>(null) }
     var outputFor by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf<InputRequest?>(null) }
+    // the saved and recent list down the left, dragged wider or narrower — in dp
+    var listWidth by remember { mutableStateOf(SettingsManager.getInt(AppPref.COMMAND_LIST_WIDTH).dp) }
     val focus = remember { FocusRequester() }
     val running = run?.running == true
     val saveTitle = stringResource(Res.string.commands_save_title)
@@ -76,10 +82,7 @@ fun CommandsScreen() {
             )
         }
 
-        Row(
-            Modifier.weight(1f).padding(start = Dimens.pageGutter, end = Dimens.pageGutter, bottom = Dimens.pageGutter),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.rowPadding),
-        ) {
+        Row(Modifier.weight(1f).padding(start = Dimens.pageGutter, end = Dimens.pageGutter, bottom = Dimens.pageGutter)) {
             CommandList(
                 saved = saved,
                 fromFile = fromFile,
@@ -94,7 +97,13 @@ fun CommandsScreen() {
                         if (name.isNotEmpty()) CommandStore.save(entry.copy(name = name), replacing = entry.name)
                     }
                 },
-                modifier = Modifier.width(Dimens.commandListWidth).fillMaxHeight(),
+                modifier = Modifier.width(listWidth).fillMaxHeight(),
+            )
+            VerticalSplitter(
+                width = listWidth,
+                onWidthChange = { listWidth = it },
+                onDragStopped = { SettingsManager.setInt(AppPref.COMMAND_LIST_WIDTH, listWidth.value.roundToInt()) },
+                modifier = Modifier.padding(horizontal = Dimens.liveDot),
             )
 
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Dimens.rowPadding)) {
