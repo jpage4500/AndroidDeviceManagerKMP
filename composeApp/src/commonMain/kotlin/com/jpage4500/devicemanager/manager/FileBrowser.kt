@@ -266,6 +266,16 @@ class FileBrowser(private val deviceId: String) {
         }
     }
 
+    /**
+     * the folders in [parent], by name — what the path bar offers while a path is typed. A symlink
+     * counts, since `/sdcard` is one; nothing at all if [parent] can't be listed.
+     */
+    suspend fun folders(parent: String): List<String> =
+        DeviceManager.listFiles(deviceId, normalise(parent)).getOrNull().orEmpty()
+            .filter { (it.isDirectory || it.isSymlink) && it.name != "." && it.name != ".." }
+            .map { it.name }
+            .sortedBy { it.lowercase() }
+
     fun up(scope: CoroutineScope) {
         val parent = _path.value.trimEnd('/').substringBeforeLast('/', "")
         open(scope, parent.ifEmpty { "/" })
@@ -302,16 +312,65 @@ class FileBrowser(private val deviceId: String) {
      * save a file into the download folder (Settings › Files; app storage on a phone).
      * @return the path it was saved to
      */
-    suspend fun download(file: DeviceFile): Result<String> {
-        StatusManager.post("Downloading ${file.name}", progress = 0)
-        return DeviceManager.pullFile(deviceId, file.path)
-            .mapCatching { bytes ->
-                val path = SaveFolders.save(SaveFolders.downloads(), PATH_DOWNLOADS, file.name, bytes)
-                    ?: throw IllegalStateException("couldn't write ${file.name}")
-                StatusManager.post("Downloaded ${path.substringAfterLast('/').substringAfterLast('\\')}", progress = 100)
-                path
+    suspend fun download(file: DeviceFile): Result<String> =
+        download(listOf(file)).firstOrNull()?.let { Result.success(it) }
+            ?: Result.failure(IllegalStateException("couldn't download ${file.name}"))
+
+    /**
+     * save files into the download folder, one after another, as one transfer.
+     *
+     * the running label is a count, not a name: a file name is often too long for the corner of the
+     * status bar it shows in. failures are said once at the end — posted as they happened, each was
+     * overwritten by the next file's progress before anyone could read it.
+     *
+     * progress is bytes against the sizes the listing gave, across every file in the batch, and
+     * moves the bar only when the whole percent changes. a listing with no sizes at all — nothing
+     * to measure against — steps a file at a time instead.
+     *
+     * @return where each file that made it was saved
+     */
+    suspend fun download(files: List<DeviceFile>): List<String> {
+        if (files.isEmpty()) return emptyList()
+        val label = "Downloading ${fileCount(files.size)}…"
+        val saved = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        val total = files.sumOf { it.size.coerceAtLeast(0) }
+        var before = 0L
+        var shown = 0
+        StatusManager.post(label, progress = 0, transfer = true)
+        files.forEachIndexed { index, file ->
+            if (total <= 0) StatusManager.progress(label, index * 100 / files.size, transfer = true)
+            val onProgress: (Long) -> Unit = { received ->
+                val percent = if (total <= 0) shown else ((before + received) * 100 / total).toInt()
+                if (percent != shown) {
+                    shown = percent
+                    StatusManager.progress(label, percent, transfer = true)
+                }
             }
-            .onFailure { StatusManager.post("${file.name}: ${it.message}", isError = true) }
+            DeviceManager.pullFile(deviceId, file.path, onProgress)
+                .mapCatching { bytes ->
+                    SaveFolders.save(SaveFolders.downloads(), PATH_DOWNLOADS, file.name, bytes)
+                        ?: throw IllegalStateException("couldn't write ${file.name}")
+                }
+                .onSuccess { saved += it }
+                .onFailure {
+                    log.w("download: ${file.path}: ${it.message}")
+                    failed += "${file.name}: ${it.message}"
+                }
+            before += file.size.coerceAtLeast(0)
+        }
+        when {
+            failed.isEmpty() && saved.size == 1 ->
+                StatusManager.post("Downloaded ${saved[0].substringAfterLast('/').substringAfterLast('\\')}", progress = 100)
+            failed.isEmpty() -> StatusManager.post("Downloaded ${fileCount(saved.size)}", progress = 100)
+            files.size == 1 -> StatusManager.post(failed[0], isError = true)
+            else -> StatusManager.post(
+                "Downloaded ${saved.size} of ${fileCount(files.size)}",
+                isError = true,
+                detail = failed.joinToString("\n"),
+            )
+        }
+        return saved
     }
 
     suspend fun delete(files: List<DeviceFile>): Result<Unit> {
@@ -360,7 +419,7 @@ class FileBrowser(private val deviceId: String) {
         val folder = _path.value.trimEnd('/')
         var sent = 0
         files.forEachIndexed { index, file ->
-            StatusManager.post("Uploading ${file.name}", progress = index * 100 / files.size)
+            StatusManager.post("Uploading ${fileCount(files.size)}…", progress = index * 100 / files.size, transfer = true)
             val bytes = readLocalFile(file.path)
             if (bytes == null) {
                 StatusManager.post("Couldn't read ${file.name}", isError = true)
@@ -385,7 +444,7 @@ class FileBrowser(private val deviceId: String) {
      */
     suspend fun downloadFolder(dir: DeviceFile): Result<String> {
         val root = dir.path.trimEnd('/')
-        StatusManager.post("Downloading ${dir.name}", progress = 0)
+        StatusManager.post("Downloading…", progress = 0, transfer = true)
         val listing = DeviceManager.exec(deviceId, "find ${Utils.shellQuote(root)} -type f")
             .getOrElse {
                 StatusManager.post("${dir.name}: ${it.message}", isError = true)
@@ -403,7 +462,7 @@ class FileBrowser(private val deviceId: String) {
             .first { localFileInfo("$base/$it") == null }
         var saved = 0
         remote.forEachIndexed { index, path ->
-            StatusManager.post("Downloading ${dir.name}: ${index + 1} of ${remote.size}", progress = index * 100 / remote.size)
+            StatusManager.post("Downloading ${fileCount(remote.size)}…", progress = index * 100 / remote.size, transfer = true)
             val relative = path.removePrefix("$root/")
             val bytes = DeviceManager.pullFile(deviceId, path).getOrElse {
                 log.w("downloadFolder: $path: ${it.message}")
@@ -435,6 +494,9 @@ class FileBrowser(private val deviceId: String) {
     }
 
     companion object {
+        /** "1 file", "3 files" — the count a transfer's running label gives instead of a name. */
+        fun fileCount(n: Int): String = if (n == 1) "1 file" else "$n files"
+
         /** where a browser opens when the device has no [DOWNLOAD_PATH]. */
         const val START_PATH = "/sdcard"
 

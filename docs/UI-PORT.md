@@ -901,16 +901,16 @@ special case — it isn't a prefix test but "D and everything more serious".
 reason that component is generic. Directories always sort before files whichever column is sorted;
 no file manager does it any other way. Under the tab, a card joined to it (`Modifier.joinedCard`:
 outlined down the sides and round the bottom, never across the top, which is the tab strip's rule)
-holds two rows. First: Up, the path as clickable crumbs (the empty end of the bar types a path),
-copy path, filter this folder, a Hidden files switch (`AppPref.FILES_SHOW_HIDDEN`), a Folder sizes switch
-(`AppPref.FILES_FOLDER_SIZES`), a bookmark toggle
-for the open folder, refresh, New Folder, Upload…. Second, the selection bar: "N selected · size", then
+holds two rows. First: filter this folder, a Hidden files switch (`AppPref.FILES_SHOW_HIDDEN`), a
+Folder sizes switch (`AppPref.FILES_FOLDER_SIZES`), then refresh, New Folder, Upload…. Second, the selection bar: "N selected · size", then
 Download (a folder comes down whole, as a folder of the same name), Install (every APK
 in the selection, one after another), Rename (one item), Copy Path, Delete in red; with nothing
 selected, a hint that files dragged in upload here. Under the card, two cards side by side:
 **Places** — Internal storage, Download, Camera, Screenshots, Pictures, App data — with the deepest one the open folder is inside marked, then **Bookmarks** (`FileBookmarks`,
 `AppPref.FILES_BOOKMARKS`: paths, shared by every device; right-click one to remove it), and the
-device's storage bar under them; and the table — its columns always span the card, never scrolling sideways — with Modified as `Oct 27, 10:42 AM` (the year instead of the time for an
+device's storage bar under them; and the table, headed by the **path bar** as a file manager's is —
+Up, the path as clickable crumbs, a pencil, then Copy Path and a bookmark toggle for the open
+folder — and then its columns, which always span the card, never scrolling sideways — with Modified as `Oct 27, 10:42 AM` (the year instead of the time for an always span the card, never scrolling sideways — with Modified as `Oct 27, 10:42 AM` (the year instead of the time for an
 older file), folders semibold, dot-files grey, and a folder the shell can't list
 (`FileBrowser.listable`: its mode bits against the shell's `id -u`/`id -G`, asked once with the first
 probe; needs `stat_v2` for the owner) grey with the read-only folder icon. A plain status line under both counts the items and
@@ -918,6 +918,17 @@ the selection, then names the device. Dragging files over the table covers it wi
 overlay naming the folder and the device. Dropped files go into the folder on screen — an APK too; Install is a button once it's there, and copies it to `/data/local/tmp` first,
 since `pm` can't read shared storage on recent Android. Rename is `mv` and New Folder `mkdir -p`,
 both through `DeviceManager.runCommand`.
+
+**Typing a path**: the pencil, a click past the last crumb, **⌘L** or **⇧⌘G** (Ctrl on Windows and
+Linux) swap the crumbs for a field holding the whole path, selected (`PathEdit`). The folders in
+the part before the last `/` are listed under it as it's typed — one `FileBrowser.folders` call (a
+sync LIST, symlinks counted, since `/sdcard` is one) per parent, kept until the field closes, so
+the list only costs a round trip when a `/` is typed. Ten at most, filtered by what's typed after
+the `/`; dot-folders only with Hidden files on or once a `.` is typed. ↑↓ pick one, Tab completes
+it (and never moves focus, which would close the field), ↵ opens the pick or what's typed, and
+Escape or a click elsewhere gives up. A path without a leading `/` is taken from the root. The
+list is drawn over the table inside the card rather than in a `Popup`: a popup would take the
+keyboard from the field, and losing focus is what closes it.
 
 **Folder sizes** runs `du -sk` on each folder in the open one, one at a time on the listing's own
 job, so sizes fill in as they come and opening another folder stops it — one `du` of the whole

@@ -457,7 +457,7 @@ fun DeviceStateMark(device: Device, busy: Boolean, modifier: Modifier = Modifier
     val server = device.serverName
     Box(modifier.size(Dimens.stateIcon), contentAlignment = Alignment.Center) {
         if (server != null) {
-            AppIcon(Res.drawable.server, size = Dimens.stateIcon, tint = color, contentDescription = server)
+            AppIcon(Res.drawable.server_mark, size = Dimens.stateIcon, tint = color, contentDescription = server)
         } else {
             Box(Modifier.size(Dimens.stateDot).clip(CircleShape).background(color))
         }

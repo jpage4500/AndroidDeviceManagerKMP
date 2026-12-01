@@ -1,8 +1,10 @@
 package com.jpage4500.devicemanager.ui.screen
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -12,9 +14,11 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import com.jpage4500.devicemanager.data.*
@@ -84,7 +88,6 @@ fun ExploreScreen(
 
     // dialog titles are resolved here rather than in the click handlers: a string resource can only
     // be read while composing
-    val goToTitle = stringResource(Res.string.files_go_to_title)
     val newFolderTitle = stringResource(Res.string.files_new_folder)
     val deleteTitle = stringResource(Res.string.files_delete_title)
     val renameTitle = stringResource(Res.string.files_rename)
@@ -102,16 +105,38 @@ fun ExploreScreen(
     val sorted = remember(files, sort, showHidden, query) { browser.sorted(browser.visible(files, showHidden, query)) }
     val selected = remember(selection, files) { files.filter { it.path in selection.keys } }
 
+    // the path bar while a path is typed into it, and the folders that could finish what's typed
+    val edit = remember(deviceId) { PathEdit() }
+    val suggestions = edit.suggestions(showHidden)
+
     LaunchedEffect(deviceId) { browser.start(scope) }
-    // a selection belongs to the folder it was made in
-    LaunchedEffect(path) { selection = TableSelection() }
+    // a selection belongs to the folder it was made in, and a path half-typed to the one it began in
+    LaunchedEffect(path) {
+        selection = TableSelection()
+        edit.end()
+    }
     // the first look at Storage or Apps reads them; after that they're kept until Rescan
-    LaunchedEffect(view) { if (view != FilesView.FOLDER) analyzer.start(scope) }
+    LaunchedEffect(view) {
+        edit.end()
+        if (view != FilesView.FOLDER) analyzer.start(scope)
+    }
+    // the parent only changes when a `/` is typed or deleted, so this lists once per folder, not per key
+    val typedParent = edit.parent
+    LaunchedEffect(edit.editing, typedParent) {
+        if (edit.editing) edit.list(typedParent, browser::folders)
+    }
 
     fun refresh() = browser.refresh(scope)
 
     /** a folder, from Places, the crumbs or the Storage view — leaving Storage or Apps if they're up. */
     fun goTo(target: String) = browser.go(scope, target)
+
+    /** what was typed into the path bar — taken from the root, since there's nothing else it could be relative to. */
+    fun goToTyped(typed: String) {
+        edit.end()
+        val target = typed.trim()
+        if (target.isNotEmpty()) goTo(if (target.startsWith('/')) target else "/$target")
+    }
 
     val appActions = remember(analyzer, scope) { AppActions(analyzer, scope) { apps.selection = TableSelection() } }
     val selectedApps = remember(apps.selection, report) { report?.apps.orEmpty().filter { it.packageName in apps.selection.keys } }
@@ -158,10 +183,12 @@ fun ExploreScreen(
         }
     }
 
-    /** files one at a time, then each folder with everything in it. */
+    /** the files as one transfer, then each folder with everything in it. */
     fun download(targets: List<DeviceFile>) {
         scope.launch {
-            targets.forEach { if (it.isDirectory) browser.downloadFolder(it) else browser.download(it) }
+            val (folders, files) = targets.partition { it.isDirectory }
+            browser.download(files)
+            folders.forEach { browser.downloadFolder(it) }
         }
     }
 
@@ -187,15 +214,23 @@ fun ExploreScreen(
     Column(
         modifier
             .fillMaxSize()
-            // ⌘F: into the filter box. previewed, so the table's own key handling doesn't claim it
+            // previewed, so the table's own key handling doesn't claim them
             .onPreviewKeyEvent { event ->
-                val find = event.type == KeyEventType.KeyDown && event.key == Key.F &&
-                    (event.isMetaPressed || event.isCtrlPressed)
-                if (find) runCatching { filterFocus.requestFocus() }
-                find
+                if (event.type != KeyEventType.KeyDown || !(event.isMetaPressed || event.isCtrlPressed)) {
+                    return@onPreviewKeyEvent false
+                }
+                when {
+                    // ⌘F: into the filter box
+                    event.key == Key.F -> runCatching { filterFocus.requestFocus() }
+                    // ⌘L, as a browser's address bar has it, and ⇧⌘G, as Finder's Go to Folder
+                    view == FilesView.FOLDER && (event.key == Key.L || (event.key == Key.G && event.isShiftPressed)) ->
+                        edit.begin(path)
+                    else -> return@onPreviewKeyEvent false
+                }
+                true
             }
     ) {
-        // the path row and the selection bar are one card, hanging off the open tab
+        // the folder's toolbar and the selection bar are one card, hanging off the open tab
         Column(
             Modifier
                 .padding(horizontal = Dimens.pageGutter)
@@ -211,17 +246,12 @@ fun ExploreScreen(
                     AppsSelectionBar(selectedApps, canArchive, appActions, onUninstall = ::uninstall) { apps.selection = TableSelection() }
                 }
                 FilesView.FOLDER -> {
-                    PathRow(
-                        path = path,
+                    FolderToolbar(
                         loading = loading,
                         query = query,
                         showHidden = showHidden,
                         folderSizes = folderSizes,
                         onFolderSizes = { browser.setFolderSizes(scope, !folderSizes) },
-                        onOpen = ::goTo,
-                        onUp = { browser.up(scope) },
-                        onGoTo = { input = InputRequest(goToTitle, path) { target -> browser.open(scope, target) } },
-                        onCopyPath = { copyToClipboard(path) },
                         onQuery = browser::setQuery,
                         filterFocus = filterFocus,
                         onHidden = { SettingsManager.setBoolean(AppPref.FILES_SHOW_HIDDEN, !showHidden) },
@@ -232,8 +262,6 @@ fun ExploreScreen(
                             }
                         },
                         onUpload = { scope.launch { upload(pickLocalFiles(uploadTitle)) } },
-                        bookmarked = path in bookmarks,
-                        onBookmark = { FileBookmarks.toggle(path) },
                     )
 
                     val one = selected.singleOrNull()
@@ -319,102 +347,136 @@ fun ExploreScreen(
                             onDrop = ::upload,
                         )
                 ) {
-                    if (view == FilesView.APPS) {
-                        AppsPane(
-                            analyzer = analyzer,
-                            state = apps,
-                            canArchive = canArchive,
-                            actions = appActions,
-                            onUninstall = ::uninstall,
-                            onClearData = ::clearData,
-                            onShowFiles = ::goTo,
-                        )
-                    } else {
-                        when {
-                            error != null -> EmptyState(stringResource(Res.string.files_error), error.orEmpty())
-                            missing -> EmptyState(
-                                stringResource(Res.string.files_missing),
-                                stringResource(Res.string.files_missing_msg, path, deviceName),
-                                // the usual way here is a bookmark from another device, so offer to drop it
-                                action = if (path in bookmarks) ({
-                                    OutlinedAction(
-                                        stringResource(Res.string.files_bookmark_remove),
-                                        icon = Res.drawable.bookmark,
-                                        onClick = { FileBookmarks.toggle(path) },
-                                    )
-                                }) else null,
+                    // a folder's path heads the table, as a file manager's does; Apps has none
+                    val pathBar = view == FilesView.FOLDER
+                    Box(Modifier.fillMaxSize().padding(top = if (pathBar) Dimens.pathBarHeight + Dimens.hairline else 0.dp)) {
+                        if (view == FilesView.APPS) {
+                            AppsPane(
+                                analyzer = analyzer,
+                                state = apps,
+                                canArchive = canArchive,
+                                actions = appActions,
+                                onUninstall = ::uninstall,
+                                onClearData = ::clearData,
+                                onShowFiles = ::goTo,
                             )
-                            denied -> EmptyState(
-                                stringResource(Res.string.files_denied),
-                                stringResource(Res.string.files_denied_msg, path, deviceName),
-                            )
-                            sorted.isEmpty() && !loading ->
-                                EmptyState(stringResource(Res.string.files_empty), stringResource(Res.string.files_empty_msg))
-                            else -> DataTable(
-                                // ⌘⌫ (Ctrl+Backspace) or Delete asks to delete the selection, as Finder does.
-                                // caught here as it bubbles up: the table lets command keys it doesn't claim
-                                // through, and Delete has no character for its type-ahead
-                                modifier = Modifier.onKeyEvent { event ->
-                                    val meta = event.isMetaPressed || event.isCtrlPressed
-                                    val asks = event.type == KeyEventType.KeyDown && selected.isNotEmpty() &&
-                                        ((event.key == Key.Backspace && meta) || event.key == Key.Delete)
-                                    if (asks) delete(selected)
-                                    asks
-                                },
-                                rows = sorted,
-                                columns = FileColumn.entries,
-                                widths = FileColumn.entries.associateWith { widths[it] ?: it.defaultWidth.dp },
-                                sortedBy = sort.first,
-                                sortAscending = sort.second,
-                                selection = selection,
-                                rowKey = { it.path },
-                                header = { it.label },
-                                rowHeight = Dimens.tableRowHeight,
-                                // the columns always span the pane: a file list wider than its window hides
-                                // Size and Modified off to the right, behind a scroll nobody thinks to try
-                                fitColumns = true,
-                                typeAheadText = { it.name },
-                                onSelectionChange = { selection = it },
-                                onSort = { browser.sortBy(it) },
-                                onResize = { column, width -> FileTableState.resize(column, width) },
-                                // a folder is never downloaded by a double-click: it could be the whole of DCIM
-                                onActivate = ::activate,
-                                // a path is the value most likely not to fit here, and the only thing worth
-                                // saying about a cell that does fit is nothing
-                                tooltip = cellTooltip,
-                                rowMenu = { file, _ ->
-                                    if (file.isDirectory) {
-                                        Item(stringResource(Res.string.files_open)) { openFolder(file) }
-                                        Item(stringResource(Res.string.files_download)) { download(listOf(file)) }
-                                        Item(
-                                            stringResource(
-                                                if (file.path in bookmarks) Res.string.files_bookmark_remove else Res.string.files_bookmark
-                                            )
-                                        ) { FileBookmarks.toggle(file.path) }
+                        } else {
+                            when {
+                                error != null -> EmptyState(stringResource(Res.string.files_error), error.orEmpty())
+                                missing -> EmptyState(
+                                    stringResource(Res.string.files_missing),
+                                    stringResource(Res.string.files_missing_msg, path, deviceName),
+                                    // the usual way here is a bookmark from another device, so offer to drop it
+                                    action = if (path in bookmarks) ({
+                                        OutlinedAction(
+                                            stringResource(Res.string.files_bookmark_remove),
+                                            icon = Res.drawable.bookmark,
+                                            onClick = { FileBookmarks.toggle(path) },
+                                        )
+                                    }) else null,
+                                )
+                                denied -> EmptyState(
+                                    stringResource(Res.string.files_denied),
+                                    stringResource(Res.string.files_denied_msg, path, deviceName),
+                                )
+                                sorted.isEmpty() && !loading ->
+                                    EmptyState(stringResource(Res.string.files_empty), stringResource(Res.string.files_empty_msg))
+                                else -> DataTable(
+                                    // ⌘⌫ (Ctrl+Backspace) or Delete asks to delete the selection, as Finder does.
+                                    // caught here as it bubbles up: the table lets command keys it doesn't claim
+                                    // through, and Delete has no character for its type-ahead
+                                    modifier = Modifier.onKeyEvent { event ->
+                                        val meta = event.isMetaPressed || event.isCtrlPressed
+                                        val asks = event.type == KeyEventType.KeyDown && selected.isNotEmpty() &&
+                                            ((event.key == Key.Backspace && meta) || event.key == Key.Delete)
+                                        if (asks) delete(selected)
+                                        asks
+                                    },
+                                    rows = sorted,
+                                    columns = FileColumn.entries,
+                                    widths = FileColumn.entries.associateWith { widths[it] ?: it.defaultWidth.dp },
+                                    sortedBy = sort.first,
+                                    sortAscending = sort.second,
+                                    selection = selection,
+                                    rowKey = { it.path },
+                                    header = { it.label },
+                                    rowHeight = Dimens.tableRowHeight,
+                                    // the columns always span the pane: a file list wider than its window hides
+                                    // Size and Modified off to the right, behind a scroll nobody thinks to try
+                                    fitColumns = true,
+                                    typeAheadText = { it.name },
+                                    onSelectionChange = { selection = it },
+                                    onSort = { browser.sortBy(it) },
+                                    onResize = { column, width -> FileTableState.resize(column, width) },
+                                    // a folder is never downloaded by a double-click: it could be the whole of DCIM
+                                    onActivate = ::activate,
+                                    // a path is the value most likely not to fit here, and the only thing worth
+                                    // saying about a cell that does fit is nothing
+                                    tooltip = cellTooltip,
+                                    rowMenu = { file, _ ->
+                                        if (file.isDirectory) {
+                                            Item(stringResource(Res.string.files_open)) { openFolder(file) }
+                                            Item(stringResource(Res.string.files_download)) { download(listOf(file)) }
+                                            Item(
+                                                stringResource(
+                                                    if (file.path in bookmarks) Res.string.files_bookmark_remove else Res.string.files_bookmark
+                                                )
+                                            ) { FileBookmarks.toggle(file.path) }
+                                            Separator()
+                                        } else {
+                                            Item(stringResource(Res.string.files_download)) {
+                                                scope.launch { browser.download(file) }
+                                            }
+                                            if (file.isApk) {
+                                                Item(stringResource(Res.string.files_install)) { scope.launch { browser.install(file) } }
+                                            }
+                                        }
+                                        Item(stringResource(Res.string.files_copy_name)) { copyToClipboard(file.name) }
+                                        Item(stringResource(Res.string.files_copy_path)) { copyToClipboard(file.path) }
+                                        Item(stringResource(Res.string.files_rename)) { rename(file) }
                                         Separator()
-                                    } else {
-                                        Item(stringResource(Res.string.files_download)) {
-                                            scope.launch { browser.download(file) }
-                                        }
-                                        if (file.isApk) {
-                                            Item(stringResource(Res.string.files_install)) { scope.launch { browser.install(file) } }
-                                        }
-                                    }
-                                    Item(stringResource(Res.string.files_copy_name)) { copyToClipboard(file.name) }
-                                    Item(stringResource(Res.string.files_copy_path)) { copyToClipboard(file.path) }
-                                    Item(stringResource(Res.string.files_rename)) { rename(file) }
-                                    Separator()
-                                    Item(stringResource(Res.string.files_delete)) { delete(listOf(file)) }
-                                },
-                            ) { file, column ->
-                                FileCell(file, column, listable = browser.listable(file))
+                                        Item(stringResource(Res.string.files_delete)) { delete(listOf(file)) }
+                                    },
+                                ) { file, column ->
+                                    FileCell(file, column, listable = browser.listable(file))
+                                }
+                            }
+                            if (loading) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+                            }
+                            if (dropping) {
+                                DropOverlay(path = path, device = deviceName, modifier = Modifier.matchParentSize())
                             }
                         }
-                        if (loading) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+                    }
+                    if (pathBar) {
+                        Column(Modifier.fillMaxWidth()) {
+                            PathBar(
+                                path = path,
+                                edit = edit,
+                                suggestions = suggestions,
+                                bookmarked = path in bookmarks,
+                                onOpen = ::goTo,
+                                onGo = ::goToTyped,
+                                onUp = { browser.up(scope) },
+                                onCopyPath = { copyToClipboard(path) },
+                                onBookmark = { FileBookmarks.toggle(path) },
+                            )
+                            Box(Modifier.fillMaxWidth().height(Dimens.hairline).background(Colors.sidebarBorder))
                         }
-                        if (dropping) {
-                            DropOverlay(path = path, device = deviceName, modifier = Modifier.matchParentSize())
+                        // last, so it lies over the table rather than under it
+                        if (edit.editing && suggestions.isNotEmpty()) {
+                            PathSuggestions(
+                                edit = edit,
+                                suggestions = suggestions,
+                                onGo = ::goToTyped,
+                                // under the field: past Up on the left, short of Copy Path and the bookmark on the right
+                                modifier = Modifier.padding(
+                                    top = Dimens.pathBarHeight - Dimens.liveDot + Dimens.hairline * 2,
+                                    start = Dimens.liveDot * 2 + Dimens.pathFieldHeight,
+                                    end = Dimens.liveDot * 3 + Dimens.pathFieldHeight * 2,
+                                ),
+                            )
                         }
                     }
                 }
@@ -433,7 +495,7 @@ fun ExploreScreen(
             else stringResource(Res.string.apps_count, appRows)
             FilesView.STORAGE -> ""
         }
-        ExploreStatusBar(summary = summary, device = deviceName)
+        ExploreStatusBar(summary = summary)
     }
 
     InputDialog(input) { input = null }
@@ -496,29 +558,22 @@ private fun FileCell(file: DeviceFile, column: FileColumn, listable: Boolean) {
 }
 
 /**
- * the row joined to the tab: Up, the path as crumbs, the folder filter, and what acts on the folder
- * itself. A click on the path's empty end types a path instead.
+ * the row joined to the tab: the folder filter, then what acts on the open folder. The folder's path
+ * is the table's own first row — [PathBar].
  */
 @Composable
-private fun PathRow(
-    path: String,
+private fun FolderToolbar(
     loading: Boolean,
     query: String,
     showHidden: Boolean,
     folderSizes: Boolean,
     onFolderSizes: () -> Unit,
-    onOpen: (String) -> Unit,
-    onUp: () -> Unit,
-    onGoTo: () -> Unit,
-    onCopyPath: () -> Unit,
     onQuery: (String) -> Unit,
     filterFocus: FocusRequester,
     onHidden: () -> Unit,
     onRefresh: () -> Unit,
     onNewFolder: () -> Unit,
     onUpload: () -> Unit,
-    bookmarked: Boolean,
-    onBookmark: () -> Unit,
 ) {
     val shape = RoundedCornerShape(Dimens.navCorner)
     Row(
@@ -526,57 +581,6 @@ private fun PathRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.liveDot),
     ) {
-        IconBox(Res.drawable.folder_up, stringResource(Res.string.files_up), onClick = onUp)
-
-        Row(
-            Modifier
-                .weight(1f)
-                .height(Dimens.controlHeight)
-                .clip(shape)
-                .background(Colors.listBg)
-                .border(Dimens.hairline, Colors.divider, shape)
-                .padding(horizontal = Dimens.liveDot),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // the crumbs sit over the click-to-type area rather than beside it: two weighted siblings
-            // split the bar evenly, which cut a long path off at half the width
-            Box(
-                Modifier.weight(1f).fillMaxHeight().plainClickable(onClick = onGoTo),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    crumbs(path).forEachIndexed { index, (label, target) ->
-                        if (index > 1) Text("›", color = Colors.secondaryText, style = MaterialTheme.typography.bodySmall)
-                        val last = target == path
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (last) Colors.primaryText else Colors.secondaryText,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(Dimens.checkboxCorner))
-                                .clickable { onOpen(target) }
-                                .padding(horizontal = Dimens.liveDot, vertical = Dimens.hairline * 2),
-                        )
-                    }
-                }
-            }
-            val copy = stringResource(Res.string.files_copy_path)
-            CellTooltip(text = { copy }) {
-                AppIcon(
-                    Res.drawable.copy,
-                    size = Dimens.icon,
-                    tint = Colors.secondaryText,
-                    contentDescription = copy,
-                    modifier = Modifier.clip(RoundedCornerShape(Dimens.checkboxCorner)).clickable(onClick = onCopyPath).padding(Dimens.liveDot),
-                )
-            }
-        }
-
         Row(
             Modifier
                 .width(Dimens.folderFilterWidth)
@@ -598,16 +602,340 @@ private fun PathRow(
 
         AppSwitch(checked = showHidden, label = stringResource(Res.string.files_hidden)) { onHidden() }
         AppSwitch(checked = folderSizes, label = stringResource(Res.string.files_folder_sizes)) { onFolderSizes() }
+        Spacer(Modifier.weight(1f))
+        IconBox(Res.drawable.refresh, stringResource(Res.string.action_refresh)) { if (!loading) onRefresh() }
+        OutlinedAction(stringResource(Res.string.files_new_folder), onClick = onNewFolder)
+        OutlinedAction(stringResource(Res.string.files_upload), onClick = onUpload)
+    }
+}
+
+/**
+ * the path bar while a path is typed into it: the text, which suggestion the arrow keys have picked,
+ * and the folders listed so far — kept per parent until the field closes, so deleting back over a
+ * `/` doesn't list that folder again.
+ */
+@Stable
+private class PathEdit {
+    var editing by mutableStateOf(false)
+        private set
+
+    var text by mutableStateOf(TextFieldValue())
+        private set
+
+    /** the suggestion ↑↓ has picked, or -1 for none — and then ↵ opens what's typed. */
+    var highlight by mutableStateOf(-1)
+        private set
+
+    private var listed by mutableStateOf<Map<String, List<String>>>(emptyMap())
+
+    /** the folder whose children are on offer: everything before the last `/`. */
+    val parent: String get() = text.text.substringBeforeLast('/', "").ifEmpty { "/" }
+
+    /** what's typed of the next folder's name. */
+    val prefix: String get() = text.text.substringAfterLast('/')
+
+    /** the field, holding [path] selected — typing replaces it, an arrow key edits it. */
+    fun begin(path: String) {
+        text = TextFieldValue(path, TextRange(0, path.length))
+        highlight = -1
+        editing = true
+    }
+
+    fun end() {
+        editing = false
+        listed = emptyMap()
+    }
+
+    fun type(value: TextFieldValue) {
+        if (value.text != text.text) highlight = -1
+        text = value
+    }
+
+    suspend fun list(parent: String, read: suspend (String) -> List<String>) {
+        if (parent in listed) return
+        val found = read(parent)
+        listed = listed + (parent to found)
+    }
+
+    /** the folders in [parent] starting with [prefix] — dot-folders when they're shown, or once a `.` is typed. */
+    fun suggestions(showHidden: Boolean): List<String> {
+        val typed = prefix
+        return listed[parent].orEmpty()
+            .filter { it.startsWith(typed, ignoreCase = true) && (showHidden || typed.startsWith('.') || !it.startsWith('.')) }
+            .take(MAX_SUGGESTIONS)
+    }
+
+    fun pathOf(name: String): String = parent.trimEnd('/') + "/" + name
+
+    /** ↑↓ pick a suggestion, Tab completes one, ↵ opens the pick or what's typed, Escape gives up. */
+    fun onKey(event: KeyEvent, suggestions: List<String>, onGo: (String) -> Unit): Boolean {
+        // Tab never leaves the field, which would close it, whether or not there's anything to complete
+        if (event.key == Key.Tab) {
+            if (event.type == KeyEventType.KeyDown) {
+                suggestions.getOrNull(highlight.coerceAtLeast(0))?.let { name ->
+                    val done = pathOf(name) + "/"
+                    text = TextFieldValue(done, TextRange(done.length))
+                    highlight = -1
+                }
+            }
+            return true
+        }
+        if (event.type != KeyEventType.KeyDown) return false
+        when (event.key) {
+            Key.Escape -> end()
+            Key.Enter, Key.NumPadEnter -> onGo(suggestions.getOrNull(highlight)?.let(::pathOf) ?: text.text)
+            Key.DirectionDown -> highlight = (highlight + 1).coerceAtMost(suggestions.lastIndex)
+            Key.DirectionUp -> highlight = (highlight - 1).coerceAtLeast(-1)
+            else -> return false
+        }
+        return true
+    }
+}
+
+// the folders offered under a typed path — `/sdcard/Android/data` holds hundreds, and typing narrows them
+private const val MAX_SUGGESTIONS = 10
+
+/**
+ * the row heading the file table, as a file manager has it: Up, the open folder as crumbs, Copy Path
+ * and the bookmark toggle. The pencil, a click on the crumbs' empty end, or ⌘L (⇧⌘G) swaps the crumbs
+ * for a field to type a path into.
+ */
+@Composable
+private fun PathBar(
+    path: String,
+    edit: PathEdit,
+    suggestions: List<String>,
+    bookmarked: Boolean,
+    onOpen: (String) -> Unit,
+    onGo: (String) -> Unit,
+    onUp: () -> Unit,
+    onCopyPath: () -> Unit,
+    onBookmark: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(Dimens.pathBarHeight).padding(horizontal = Dimens.liveDot),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.liveDot),
+    ) {
+        PathBarButton(Res.drawable.folder_up, stringResource(Res.string.files_up), enabled = path != "/", onClick = onUp)
+        Box(Modifier.weight(1f)) {
+            if (edit.editing) {
+                PathField(edit, suggestions, onGo)
+            } else {
+                Crumbs(path, onOpen, onEdit = { edit.begin(path) })
+            }
+        }
+        PathBarButton(Res.drawable.copy, stringResource(Res.string.files_copy_path), onClick = onCopyPath)
         // lit while the open folder is one — a second click takes it off again
-        IconBox(
+        PathBarButton(
             Res.drawable.bookmark,
             stringResource(if (bookmarked) Res.string.files_bookmark_remove else Res.string.files_bookmark_folder),
             on = bookmarked,
             onClick = onBookmark,
         )
-        IconBox(Res.drawable.refresh, stringResource(Res.string.action_refresh)) { if (!loading) onRefresh() }
-        OutlinedAction(stringResource(Res.string.files_new_folder), onClick = onNewFolder)
-        OutlinedAction(stringResource(Res.string.files_upload), onClick = onUpload)
+    }
+}
+
+/** the open folder as clickable crumbs, then the pencil that types a path instead — as does a click past the last crumb. */
+@Composable
+private fun Crumbs(path: String, onOpen: (String) -> Unit, onEdit: () -> Unit) {
+    val shape = RoundedCornerShape(Dimens.corner)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(Dimens.pathFieldHeight)
+            .clip(shape)
+            .background(Colors.rowStripe)
+            .border(Dimens.hairline, Colors.divider, shape)
+            .padding(horizontal = Dimens.hairline * 2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // the crumbs sit over the click-to-type area rather than beside it: two weighted siblings
+        // split the bar evenly, which cut a long path off at half the width
+        Box(
+            Modifier.weight(1f).fillMaxHeight().pointerHoverIcon(PointerIcon.Text).plainClickable(onClick = onEdit),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                crumbs(path).forEachIndexed { index, (label, target) ->
+                    if (index > 1) Text("›", color = Colors.secondaryText, style = MaterialTheme.typography.bodySmall)
+                    val last = target == path
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (last) Colors.primaryText else Colors.secondaryText,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .pointerHoverIcon(PointerIcon.Default)
+                            .clip(RoundedCornerShape(Dimens.checkboxCorner))
+                            .clickable { onOpen(target) }
+                            .padding(horizontal = Dimens.liveDot, vertical = Dimens.hairline * 2),
+                    )
+                }
+            }
+        }
+        val typePath = stringResource(Res.string.files_type_path)
+        CellTooltip(text = { typePath }) {
+            AppIcon(
+                Res.drawable.edit,
+                size = Dimens.icon - Dimens.hairline * 2,
+                tint = Colors.secondaryText,
+                contentDescription = typePath,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Dimens.checkboxCorner))
+                    .clickable(onClick = onEdit)
+                    .padding(Dimens.hairline * 4),
+            )
+        }
+    }
+}
+
+/** the path bar's field while a path is typed: the whole path, then Go. Losing the keyboard gives the path up. */
+@Composable
+private fun PathField(edit: PathEdit, suggestions: List<String>, onGo: (String) -> Unit) {
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    // the field exists only while a path is typed, so arriving is the moment to take the keyboard
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val shape = RoundedCornerShape(Dimens.corner)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(Dimens.pathFieldHeight)
+            .clip(shape)
+            .background(Colors.listBg)
+            .border(Dimens.hairline * 2, Colors.accent, shape)
+            .padding(start = Dimens.gap, end = Dimens.hairline * 3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.liveDot),
+    ) {
+        AppIcon(Res.drawable.folder, size = Dimens.icon, tint = Colors.accent)
+        BasicTextField(
+            value = edit.text,
+            onValueChange = edit::type,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall.copy(color = Colors.primaryText, fontFamily = FontFamily.Monospace),
+            cursorBrush = SolidColor(Colors.primaryText),
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focus)
+                // a click anywhere else gives the path up, as Escape does
+                .onFocusChanged { state ->
+                    if (focused && !state.isFocused) edit.end()
+                    focused = state.isFocused
+                }
+                .onPreviewKeyEvent { edit.onKey(it, suggestions, onGo) },
+        )
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .padding(vertical = Dimens.hairline * 3)
+                .clip(RoundedCornerShape(Dimens.checkboxCorner))
+                .background(Colors.primaryButton)
+                // never takes focus, which would close the field before the click landed
+                .plainClickable { onGo(edit.text.text) }
+                .padding(horizontal = Dimens.gap),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                stringResource(Res.string.files_go),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Colors.onPrimaryButton,
+            )
+        }
+    }
+}
+
+/** the folders that could finish the path being typed, hanging under the field — a click opens one. */
+@Composable
+private fun PathSuggestions(edit: PathEdit, suggestions: List<String>, onGo: (String) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(Dimens.menuCorner)
+    val typed = edit.prefix.length
+    Column(
+        modifier
+            .widthIn(max = Dimens.pathSuggestionsWidth)
+            .fillMaxWidth()
+            .shadow(Dimens.menuShadow, shape)
+            .clip(shape)
+            .background(Colors.menuBg)
+            .border(Dp.Hairline, Colors.menuBorder, shape)
+            .padding(vertical = Dimens.menuVerticalPadding),
+    ) {
+        suggestions.forEachIndexed { index, name ->
+            key(name) {
+                val interaction = remember { MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                val on = hovered || index == edit.highlight
+                Row(
+                    Modifier
+                        .padding(horizontal = Dimens.menuItemInset)
+                        .fillMaxWidth()
+                        .height(Dimens.menuItemHeight)
+                        .clip(RoundedCornerShape(Dimens.corner))
+                        .background(if (on) Colors.menuHighlight else Color.Transparent)
+                        .hoverable(interaction)
+                        // never takes focus: the field keeps the keyboard, and losing it would close the list
+                        .plainClickable { onGo(edit.pathOf(name)) }
+                        .padding(horizontal = Dimens.menuTextPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppIcon(Res.drawable.folder, size = Dimens.icon, tint = if (on) Colors.menuHighlightText else Colors.accent)
+                    Spacer(Modifier.width(Dimens.gap))
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(name.take(typed)) }
+                            append(name.drop(typed))
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (on) Colors.menuHighlightText else Colors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Box(
+            Modifier
+                .padding(vertical = Dimens.menuVerticalPadding)
+                .fillMaxWidth()
+                .height(Dimens.hairline)
+                .background(Colors.menuSeparator)
+        )
+        Text(
+            stringResource(Res.string.files_path_keys),
+            style = MaterialTheme.typography.labelSmall,
+            color = Colors.secondaryText,
+            modifier = Modifier.padding(horizontal = Dimens.menuItemInset + Dimens.menuTextPadding),
+        )
+    }
+}
+
+/** a borderless icon button in the path bar, its [label] as the tooltip — lit when [on]. */
+@Composable
+private fun PathBarButton(
+    icon: DrawableResource,
+    label: String,
+    on: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    CellTooltip(text = { label }) {
+        Box(
+            Modifier
+                .size(Dimens.pathFieldHeight)
+                .clip(RoundedCornerShape(Dimens.corner))
+                .background(if (on) Colors.navSelected else Color.Transparent)
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            val tint = if (on) Colors.accent else Colors.toolbarIcon
+            AppIcon(icon, size = Dimens.icon, tint = tint.copy(alpha = if (enabled) 1f else 0.4f), contentDescription = label)
+        }
     }
 }
 
@@ -766,48 +1094,91 @@ private fun BookmarkRow(path: String, on: Boolean, onOpen: (String) -> Unit, onR
 }
 
 /**
- * what the table is showing, then which device and as whom — a plain line under the cards.
+ * three slots: what the table is showing on the left; whatever the app is saying in the middle — a
+ * toast, or the latest [StatusManager] event — laid over the other two rather than pushing them
+ * aside; and on the right where downloads go, or the transfer that's running while one is.
  *
- * downloads still say where they went here until the Transfers panel has a row to say it in.
+ * the download folder is said here until the Transfers panel has a row to say it in.
  */
 @Composable
-private fun ExploreStatusBar(summary: String, device: String) {
-    Row(
+private fun ExploreStatusBar(summary: String) {
+    val status by StatusManager.current.collectAsState()
+    // a transfer still running belongs to the right-hand slot; anything else the app says, the middle
+    val transfer = status?.takeIf { it.isTransfer && !it.isTerminal }
+    val message = status?.takeIf { transfer == null }
+    Box(
         Modifier
             .fillMaxWidth()
             .height(Dimens.statusBarHeight + Dimens.gap)
             .padding(horizontal = Dimens.pageGutter),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.gapLarge),
+        contentAlignment = Alignment.Center,
     ) {
-        // a toast takes the count's place while it's up
-        StatusToastSlot(contentAlignment = Alignment.CenterStart) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.gapLarge),
+        ) {
             Text(
                 text = summary,
                 style = MaterialTheme.typography.labelSmall,
                 color = Colors.secondaryText,
+                maxLines = 1,
             )
+            // the rest of the row, with its content against the right edge. not a weighted Spacer
+            // beside a weighted item: two weights split the row in half, and the right-hand item
+            // then sat at the start of its half, mid-bar
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                if (transfer != null) {
+                    StatusBarButton(onClick = null, progress = transfer.progress) {
+                        Text(
+                            text = transfer.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Colors.secondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    // the folder Settings › Files names, or app storage's on a phone
+                    SettingsManager.observePref(AppPref.DOWNLOAD_FOLDER)
+                    val folder = SaveFolders.downloads()
+                    // a chip on hover, since clicking it opens the folder
+                    StatusBarButton(onClick = {
+                        (folder ?: StorageManager.getAbsolutePath(FileBrowser.PATH_DOWNLOADS, ""))
+                            ?.let { PlatformUtils.openUrl(it) }
+                    }) {
+                        Text(
+                            text = stringResource(Res.string.files_saved_to, folder ?: FileBrowser.PATH_DOWNLOADS),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Colors.secondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
-        Spacer(Modifier.weight(1f))
-        // the folder Settings › Files names, or app storage's on a phone
-        SettingsManager.observePref(AppPref.DOWNLOAD_FOLDER)
-        val folder = SaveFolders.downloads()
-        Text(
-            text = stringResource(Res.string.files_saved_to, folder ?: FileBrowser.PATH_DOWNLOADS),
-            style = MaterialTheme.typography.labelSmall,
-            color = Colors.secondaryText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).plainClickable {
-                (folder ?: StorageManager.getAbsolutePath(FileBrowser.PATH_DOWNLOADS, ""))
-                    ?.let { PlatformUtils.openUrl(it) }
-            },
-        )
-        Text(
-            text = stringResource(Res.string.files_browsing_shell, device),
-            style = MaterialTheme.typography.labelSmall,
-            color = Colors.secondaryText,
-        )
+        // a toast wins over a status event while it's up
+        StatusToastSlot {
+            if (message != null) {
+                // on the page's own colour, so the count or folder underneath doesn't show through
+                StatusBarButton(
+                    onClick = null,
+                    progress = message.progress,
+                    isError = message.isError,
+                    background = Colors.listBg,
+                    modifier = Modifier.widthIn(max = Dimens.statusToastMaxWidth),
+                ) {
+                    Text(
+                        text = message.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (message.isError) Colors.error else Colors.secondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 

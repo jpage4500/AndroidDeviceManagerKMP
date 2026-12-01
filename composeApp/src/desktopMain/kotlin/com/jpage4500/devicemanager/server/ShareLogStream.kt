@@ -39,6 +39,11 @@ internal class ShareLogStream(private val device: Device, @Volatile private var 
     @Volatile
     private var paused = false
 
+    /** lines sent so far, for the line logged when the stream closes. */
+    @Volatile
+    var linesSent = 0L
+        private set
+
     @Volatile
     private var reader: Job? = null
 
@@ -72,7 +77,6 @@ internal class ShareLogStream(private val device: Device, @Volatile private var 
 
         // the client going is the end of it; so is the device's logcat ending
         control.join()
-        log.d("run: ${device.serial} closed")
         coroutineContext.cancelChildren()
     }
 
@@ -113,6 +117,7 @@ internal class ShareLogStream(private val device: Device, @Volatile private var 
         }
         val json = JsonArray(lines.map { JsonPrimitive(it) }).toString()
         socket.sendBinary(gzip(json.encodeToByteArray()))
+        linesSent += lines.size
     }
 
     /** `ps`, sent only when it changed — the client keeps the last one it was given. */

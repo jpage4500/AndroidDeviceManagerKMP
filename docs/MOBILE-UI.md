@@ -829,7 +829,8 @@ knowing.
 **And the list itself is not re-read on a fast timer.** `/api/info` is polled every five seconds,
 which is an in-memory device count and nothing more; `/api/devices` is re-read only when that count
 changes, or when `DETAILS_REFRESH_SECS` elapses. A device plugged in at the desk still appears within
-seconds, without the phone asking the desk to survey its whole bench every three.
+seconds, without the phone asking the desk to survey its whole bench every three. The poll is kept
+out of the http log; Connect's own `/api/info` is not.
 
 **A poll that goes unanswered skips `/api/devices`** and empties the server's rows until `/api/info`
 answers again. `RemoteHttpTransport.responding` carries which it was, and the Remote Servers dialog

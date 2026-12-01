@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.*
 import kotlinx.coroutines.flow.*
 import kotlinx.datetime.*
+import kotlin.time.Instant
 
 private val log = LoggerConfig.createLogger("AdbLogcat")
 
@@ -18,15 +19,16 @@ private val log = LoggerConfig.createLogger("AdbLogcat")
  * `-v threadtime` is the format [com.jpage4500.devicemanager.data.LogEntry] parses. The stream is
  * closed when the collector goes away, which is what stops `logcat` on the device.
  *
- * [since] is where to start — see [logcatArgs].
+ * [since] is where to start and [zone] the device's time zone — see [logcatArgs].
  */
 fun adbLogcat(
     server: AdbServer,
     serial: String,
     since: String? = null,
+    zone: String? = null,
     flushMs: Long = 100,
 ): Flow<List<String>> = channelFlow {
-    val args = logcatArgs(since)
+    val args = logcatArgs(since, zone)
     val opened = AdbConnection.toDevice(server, serial)
     val connection = when (opened) {
         is AdbOutcome.Err -> {
@@ -88,18 +90,27 @@ fun adbLogcat(
  * of a day. The Swing app's rule: start [since] — the last line already seen, when a log is resumed
  * — or 10 minutes ago, whichever is later.
  *
- * The time is this computer's clock, read as the device's: logcat has no other way to take it. A
- * device on another time zone starts that much earlier or later, as it did in the Swing app.
+ * logcat reads the time as the **device's** local time, so it is written in [zone] — the device's
+ * `persist.sys.timezone` — and this computer's zone only when that isn't known. Written in this
+ * computer's zone, a headless server on UTC asked an EST device for lines from 5 hours in the
+ * future: no history at all, only what arrived after the log opened (330 lines against 8,823 over
+ * the same 15s on a Pixel 10a). The epoch form `-T 'sssss.mmm'` would sidestep zones, but logcat
+ * only parses it from Android 7 on and an older device would refuse the stream outright.
  */
-fun logcatArgs(since: String?): String = "-v threadtime -T '${logcatStartTime(since)}'"
+fun logcatArgs(since: String?, zone: String? = null): String =
+    "-v threadtime -T '${logcatStartTime(since, zone)}'"
 
 // max logcat history pulled when logging starts — the Swing app's MAX_LOG_HISTORY_MINS
 private const val MAX_LOG_HISTORY_MINS = 10
 private const val LOG_TIME_PATTERN = "MM-dd HH:mm:ss.SSS"
 
-/** `MM-dd HH:mm:ss.SSS`, the form `logcat -T` takes — [since], or 10 minutes ago if that's later. */
-internal fun logcatStartTime(since: String?): String {
-    val zone = TimeZone.currentSystemDefault()
+/**
+ * `MM-dd HH:mm:ss.SSS`, the form `logcat -T` takes — [since], or 10 minutes ago if that's later —
+ * on the device's clock: [zoneId], or this computer's when that is missing or unknown.
+ */
+internal fun logcatStartTime(since: String?, zoneId: String? = null): String {
+    val zone = zoneId?.takeIf { it.isNotBlank() }?.let { runCatching { TimeZone.of(it) }.getOrNull() }
+        ?: TimeZone.currentSystemDefault()
     val now = DateUtils.nowMs()
     val earliest = now - MAX_LOG_HISTORY_MINS * 60_000L
     val last = since?.let { DateUtils.parseDate(it, if ('.' in it) LOG_TIME_PATTERN else "MM-dd HH:mm:ss") }
@@ -112,5 +123,5 @@ internal fun logcatStartTime(since: String?): String {
         }
         if (ms >= earliest) return DateUtils.formatDate(last, LOG_TIME_PATTERN)
     }
-    return DateUtils.formatDate(DateUtils.timeToDate(earliest), LOG_TIME_PATTERN)
+    return DateUtils.formatDate(Instant.fromEpochMilliseconds(earliest).toLocalDateTime(zone), LOG_TIME_PATTERN)
 }

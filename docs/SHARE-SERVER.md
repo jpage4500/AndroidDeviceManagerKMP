@@ -76,6 +76,9 @@ curl -fsSL https://raw.githubusercontent.com/jpage4500/AndroidDeviceManagerKMP/m
 - Needs Java 17+ and `adb` on `PATH`.
 - `--local` runs the jar already in the install folder and never touches GitHub; a service
   installed with it carries it and gets no update timer.
+- `--tz America/New_York` runs the server in that zone without changing the machine's, so its log
+  times read in local time on a box left on UTC for its other services. A service carries it. The
+  zone is checked against `/usr/share/zoneinfo` first: java takes a misspelled one as GMT silently.
 
 ### Trying a dev build: `scripts/deploy-headless.sh`
 
@@ -148,7 +151,8 @@ Java, and unmaintained since 2016.
 - **A client names itself the same way** in its `x-client-name` header, which is what the server's
   client list shows — as the Swing client did. A phone sends its device name: Android's
   `device_name` setting or else the model, and on iOS `UIDevice.name`, which is just "iPhone" since
-  iOS 16.
+  iOS 16. Clients are keyed by IP and the latest name wins. The log gets an info line when a client
+  is new, changes its name, or comes back after 2 minutes of silence — never for routine polls.
 - **A screen stream wakes the device and keeps it awake** (`stay_on_while_plugged_in` = 7), and
   puts the old value back when the last stream of that device closes — counted, since two clients
   can watch one device.
@@ -156,4 +160,10 @@ Java, and unmaintained since 2016.
   upgrade, sends `{"type":"error"}` and closes with 1008 — the Swing behaviour its clients expect.
 - **A log stream ends when the device's logcat does**, with an `error` message, rather than sitting
   open and silent. The pid → name map is re-read every 10s and sent only when it changed.
+  The log has an info line when a log or screen stream opens and another when it closes, with how
+  long it ran and the lines or frames sent.
+- **Anything that changes a device is logged at info**, with the client's IP: every `/api/execute`
+  command in full (a client's deletes, renames and uninstalls arrive as shell commands), each
+  `/api/install`, and each file download and upload with its path and size. Reads — the device
+  list, properties, a folder listing — are verbose-only.
 - **No TLS.** As with the Swing server, the token is the only protection: a LAN/VPN service.

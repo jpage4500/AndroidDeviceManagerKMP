@@ -10,12 +10,15 @@ import kotlinx.coroutines.flow.*
  * @param progress 0..100, or -1 when there is nothing to show a bar for
  * @param detail what the bar has no room for — one line per device, say — shown in the History
  *   dialog and never on the bar itself
+ * @param isTransfer a file coming off or going onto a device. while one is running, the Files bar
+ *   shows it in place of the download folder rather than in the middle with everything else
  */
 data class StatusEvent(
     val label: String,
     val progress: Int = -1,
     val isError: Boolean = false,
     val detail: String? = null,
+    val isTransfer: Boolean = false,
     val timeMs: Long = DateUtils.nowMs(),
 ) {
     /** nothing more is coming for this event. */
@@ -46,8 +49,14 @@ object StatusManager {
     private val _history = MutableStateFlow<List<StatusEvent>>(emptyList())
     val history: StateFlow<List<StatusEvent>> = _history.asStateFlow()
 
-    fun post(label: String, progress: Int = -1, isError: Boolean = false, detail: String? = null) {
-        val event = StatusEvent(label, progress, isError, detail?.take(MAX_DETAIL))
+    fun post(
+        label: String,
+        progress: Int = -1,
+        isError: Boolean = false,
+        detail: String? = null,
+        transfer: Boolean = false,
+    ) {
+        val event = StatusEvent(label, progress, isError, detail?.take(MAX_DETAIL), transfer)
         _current.value = event
         // newest first, so the history dialog reads top-down. `update`, because the device tracker
         // posts from whichever thread its list arrived on
@@ -60,6 +69,16 @@ object StatusManager {
                 _current.value = null
             }
         }
+    }
+
+    /**
+     * move a running event along without adding to [history] — for a transfer that reports every
+     * chunk, which as [post]s would be a history line per percent. held under 100, since 100 is
+     * what ends an event, and the caller's [post] is what says it finished.
+     */
+    fun progress(label: String, progress: Int, transfer: Boolean = false) {
+        revertJob?.cancel()
+        _current.value = StatusEvent(label, progress.coerceIn(0, 99), isTransfer = transfer)
     }
 
     fun clearHistory() {

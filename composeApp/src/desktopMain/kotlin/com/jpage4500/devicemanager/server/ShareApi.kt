@@ -82,12 +82,25 @@ internal object ShareApi {
             val filterText = request.param("filter")
             val filter = filterText?.takeIf { it.isNotBlank() }?.let { LogFilter(name = "", expression = it) }
             log.i("socket: logs for ${device.serial} to ${request.remoteIp}")
-            ShareLogStream(device, filter).run(socket)
+            val stream = ShareLogStream(device, filter)
+            val timer = Timer()
+            // in a finally so a stream cut off by Stop Server says so too
+            try {
+                stream.run(socket)
+            } finally {
+                log.i("socket: logs for ${device.serial} to ${request.remoteIp} closed after ${timer.desc()}, ${stream.linesSent} lines")
+            }
         } else {
             // JPEG only when asked for — PNG is the default the Swing API documents
             val compress = request.param("compress").equals("true", ignoreCase = true)
             log.i("socket: screen of ${device.serial} to ${request.remoteIp}, compress: $compress")
-            ShareScreenStream(device, compress).run(socket)
+            val stream = ShareScreenStream(device, compress)
+            val timer = Timer()
+            try {
+                stream.run(socket)
+            } finally {
+                log.i("socket: screen of ${device.serial} to ${request.remoteIp} closed after ${timer.desc()}, ${stream.framesSent} frames")
+            }
         }
     }
 
@@ -143,6 +156,9 @@ internal object ShareApi {
         val command = body?.field("command")
         if (serial == null || command == null) return badRequest("Missing serial or command")
         val device = ShareServer.sharedDevice(serial) ?: return notFound("Device not found")
+        // every one, at info: a client can delete files or uninstall apps through here, and the
+        // server's log is the only record of who did
+        log.i("execute: ${device.serial} from ${request.remoteIp}: $command")
         val result = DeviceManager.exec(device.id, command)
         val lines = result.fold(
             onSuccess = { output -> if (output.isEmpty()) emptyList() else output.trimEnd('\r', '\n').lines().map { it.trimEnd('\r') } },
@@ -165,6 +181,7 @@ internal object ShareApi {
         if (devices.isEmpty()) return notFound("Device not found")
         val bytes = uploadedBytes(request)
         if (bytes.isEmpty()) return badRequest("No file data received")
+        log.i("install: ${Utils.bytesToDisplayString(bytes.size.toLong())} APK from ${request.remoteIp} on ${devices.joinToString { it.serial }}")
         var allOk = true
         val marks = mutableListOf<String>()
         for (device in devices) {
@@ -192,8 +209,14 @@ internal object ShareApi {
         val path = request.param("path")
         val name = request.param("file")
         if (path == null || name == null) return badRequest("Missing path, or file parameter")
-        val bytes = DeviceManager.pullFile(device.id, joinPath(path, name)).getOrNull()
-        if (bytes == null || bytes.isEmpty()) return notFound("File not found on device")
+        val target = joinPath(path, name)
+        val result = DeviceManager.pullFile(device.id, target)
+        val bytes = result.getOrNull()
+        if (bytes == null || bytes.isEmpty()) {
+            log.w("download: ${device.serial} $target to ${request.remoteIp}: ${result.exceptionOrNull()?.message ?: "empty"}")
+            return notFound("File not found on device")
+        }
+        log.i("download: ${device.serial} $target to ${request.remoteIp}, ${Utils.bytesToDisplayString(bytes.size.toLong())}")
         val type = ContentType.defaultForFileExtension(name.substringAfterLast('.', "")).toString()
         return ShareResponse(HttpStatusCode.OK, type, bytes, mapOf("Content-Disposition" to attachment(name)))
     }
@@ -205,6 +228,7 @@ internal object ShareApi {
         val bytes = uploadedBytes(request)
         if (bytes.isEmpty()) return badRequest("No file data received")
         val target = joinPath(path, name)
+        log.i("upload: ${device.serial} $target from ${request.remoteIp}, ${Utils.bytesToDisplayString(bytes.size.toLong())}")
         return DeviceManager.pushFile(device.id, bytes, target).fold(
             onSuccess = {
                 ShareResponse.json(buildJsonObject {
@@ -213,7 +237,10 @@ internal object ShareApi {
                     put("path", target)
                 }.toString())
             },
-            onFailure = { ShareResponse.text("Error uploading file: ${it.message}", HttpStatusCode.InternalServerError) },
+            onFailure = {
+                log.w("upload: ${device.serial} $target: ${it.message}")
+                ShareResponse.text("Error uploading file: ${it.message}", HttpStatusCode.InternalServerError)
+            },
         )
     }
 

@@ -5,7 +5,9 @@ import com.jpage4500.devicemanager.manager.*
 import com.jpage4500.devicemanager.util.*
 import io.ktor.client.*
 import io.ktor.client.call.*
+import io.ktor.client.plugins.*
 import io.ktor.client.request.*
+import io.ktor.client.request.forms.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.coroutines.*
@@ -70,11 +72,17 @@ class RemoteHttpTransport(
      * the call to make when someone presses Connect, rather than `/api/devices`: it is the cheapest
      * endpoint, a wrong token comes back as a plain 401 rather than as an empty list, and the name
      * it hands back is what the saved entry should be labelled with instead of an IP address.
+     *
+     * @param quiet leave it out of the http log — the poll in [devices], which asks every few
+     *   seconds and buried everything else a client logged
      */
-    suspend fun info(): Result<ServerInfo> = runCatching {
+    suspend fun info(quiet: Boolean = false): Result<ServerInfo> = runCatching {
         // every connection starts here, so the name is known before any other request needs it
         if (clientName == null) clientName = ShareHost.hostName() ?: Branding.shortName
-        val response = client.get("$baseUrl/api/info") { auth() }
+        val response = client.get("$baseUrl/api/info") {
+            auth()
+            if (quiet) quietLog()
+        }
         if (response.status == HttpStatusCode.Unauthorized) {
             throw IllegalStateException("wrong auth token")
         }
@@ -126,7 +134,7 @@ class RemoteHttpTransport(
         while (currentCoroutineContext().isActive) {
             val refreshMs =
                 SettingsManager.getInt(AppPref.DETAILS_REFRESH_SECS).coerceAtLeast(5) * 1000L
-            val result = info()
+            val result = info(quiet = true)
             if (result.isSuccess != _responding.value) {
                 if (result.isSuccess) log.i("devices: $label is answering again")
                 else log.w("devices: $label stopped answering: ${result.exceptionOrNull()?.message}")
@@ -195,7 +203,7 @@ class RemoteHttpTransport(
      * shell commands at all, since the names for its App column arrive with the lines.
      */
     // `/ws/logs` takes no start time — the server picks it, as the Swing app's always has
-    override fun logcat(serial: String, since: String?): Flow<LogBatch> =
+    override fun logcat(serial: String, since: String?, zone: String?): Flow<LogBatch> =
         remoteLogcat(client, wsUrl, serial) { auth() }
 
     override val canStreamLogs: Boolean get() = true
@@ -239,6 +247,51 @@ class RemoteHttpTransport(
             }.bodyAsText()
             parseFiles(path, body)
         }
+
+    /**
+     * `/api/files/download`, which takes the folder and the name as two parameters rather than one
+     * path — the Swing server's shape.
+     *
+     * no request timeout: the client's 20s is for a JSON answer, and a server has to pull the file
+     * off the device before it sends the first byte of it. the socket timeout still catches a stall.
+     *
+     * progress is the server-to-here leg only: the server holds the whole file before it answers,
+     * so the bar sits at nothing while it pulls from the device, then moves as the bytes arrive.
+     */
+    override suspend fun pullFile(serial: String, path: String, onProgress: (Long) -> Unit): Result<ByteArray> = runCatching {
+        val response = client.get("$baseUrl/api/files/download") {
+            auth()
+            timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS }
+            onDownload { received, _ -> onProgress(received) }
+            parameter("serial", serial)
+            parameter("path", path.substringBeforeLast('/', "").ifEmpty { "/" })
+            parameter("file", path.substringAfterLast('/'))
+        }
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException(response.bodyAsText().ifBlank { "server answered ${response.status.value}" })
+        }
+        response.body<ByteArray>()
+    }
+
+    /** `/api/files/upload`, as a multipart form with the file in a part named `file`, as the Swing client sends it. */
+    override suspend fun pushFile(serial: String, bytes: ByteArray, path: String, mode: Int): Result<Unit> = runCatching {
+        val name = path.substringAfterLast('/')
+        val response = client.post("$baseUrl/api/files/upload") {
+            auth()
+            timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS }
+            parameter("serial", serial)
+            parameter("path", path.substringBeforeLast('/', "").ifEmpty { "/" })
+            parameter("file", name)
+            setBody(MultiPartFormDataContent(formData {
+                append("file", bytes, Headers.build {
+                    append(HttpHeaders.ContentDisposition, "filename=\"${name.replace("\"", "")}\"")
+                })
+            }))
+        }
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException(response.bodyAsText().ifBlank { "server answered ${response.status.value}" })
+        }
+    }
 
     override fun close() {
         client.close()

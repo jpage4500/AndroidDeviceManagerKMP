@@ -238,7 +238,7 @@ class StorageAnalyzer(private val deviceId: String) {
             .map { it.trim().removePrefix("package:") }
             .firstOrNull { it.endsWith("base.apk") || it.endsWith(".apk") }
             ?: return Result.failure(IllegalStateException("no APK for ${app.packageName}"))
-        StatusManager.post("Downloading ${app.packageName}", progress = 0)
+        StatusManager.post("Downloading ${FileBrowser.fileCount(1)}…", progress = 0, transfer = true)
         return DeviceManager.pullFile(deviceId, apk).mapCatching { bytes ->
             val name = "${app.packageName}.apk"
             val path = SaveFolders.save(SaveFolders.downloads(), FileBrowser.PATH_DOWNLOADS, name, bytes)

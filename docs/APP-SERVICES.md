@@ -128,7 +128,8 @@ thread pool, and one per request is how an app ends up with hundreds of idle soc
 Every client `createHttpClient()` builds logs through `HttpLog`, so filtering a log by that one tag
 shows the whole network conversation, request correlated to response by its `(N)`. Bodies are logged
 only in DEBUG_MODE, only for small textual responses, and API keys and tokens are redacted out of
-logged URLs.
+logged URLs. A request built with `quietLog()` is left out entirely — the five-second `/api/info`
+poll, whose transport logs once when the server stops or starts answering instead.
 
 **Self-signed certificates are accepted.** The LAN routes this app takes — an adb server on another
 machine, a Device Manager instance serving its HTTP API — will not have a certificate a public CA
@@ -176,7 +177,8 @@ composable to show a snackbar from. One at a time, newest wins.
 On the desktop it's drawn **in the status bar**, the way FileExplorerKMP does it: the Devices,
 Files and Logs bars each wrap one segment in `StatusToastSlot`, which shows that segment normally
 and a tinted pill (icon, message, optional action button) while a toast is up — Devices gives up
-its centre activity line, Files and Logs their count. Clicking the pill dismisses it; a tooltip
+its centre activity line, Logs its count, and Files a centre slot that otherwise shows the
+latest `StatusManager` event laid over the bar. Clicking the pill dismisses it; a tooltip
 repeats the message when it was clipped. In the bar it covers no row somebody is about to click.
 
 `ToastHost()`, placed once in `App`, floats the toast over the bottom of the window **only while no

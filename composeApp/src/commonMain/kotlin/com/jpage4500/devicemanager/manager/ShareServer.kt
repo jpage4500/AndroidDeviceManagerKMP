@@ -199,17 +199,27 @@ object ShareServer {
     private fun isLocal(device: Device): Boolean =
         DeviceManager.connectionFor(device.id)?.let { it !is RemoteHttpTransport } == true
 
-    /** note a request from [ip]; clients quiet for a day are dropped from the list. */
+    /**
+     * note a request from [ip]; clients quiet for a day are dropped from the list.
+     *
+     * logged when the client is new, is back after [CLIENT_IDLE_MS] of silence, or names itself
+     * differently — a restarted client on a new build, or a renamed computer, keeps its address.
+     */
     fun trackClient(ip: String, name: String?) {
         val now = DateUtils.nowMs()
         _clients.update { list ->
             val existing = list.firstOrNull { it.ip == ip }
+            // the latest name wins: the first one heard stuck for a day, through any rename
             val updated = existing?.copy(
-                name = existing.name ?: name,
+                name = name ?: existing.name,
                 lastMs = now,
                 requests = existing.requests + 1,
             ) ?: ShareClient(ip = ip, name = name, connectedMs = now, lastMs = now, requests = 1)
-            if (existing == null) log.i("trackClient: $ip ${name.orEmpty()}")
+            when {
+                existing == null -> log.i("trackClient: $ip ${name.orEmpty()}")
+                name != null && name != existing.name -> log.i("trackClient: $ip now '$name', was '${existing.name.orEmpty()}'")
+                now - existing.lastMs >= CLIENT_IDLE_MS -> log.i("trackClient: $ip ${updated.name.orEmpty()} is back")
+            }
             (list.filter { it.ip != ip && now - it.lastMs < CLIENT_EXPIRY_MS } + updated)
                 .sortedBy { it.connectedMs }
         }
@@ -220,4 +230,7 @@ object ShareServer {
     private const val TOKEN_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
     // the Swing app's: a client gone for a day is not "connected" in any useful sense
     private const val CLIENT_EXPIRY_MS = 24 * 60 * 60 * 1000L
+    // this app's client polls every 5s and the Swing one every 30s, so 2 minutes of nothing is a
+    // client that went away rather than one between polls
+    private const val CLIENT_IDLE_MS = 2 * 60 * 1000L
 }

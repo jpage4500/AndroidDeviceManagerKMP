@@ -380,3 +380,17 @@
 - Desktop: the share server no longer logs every client's device-count poll
 - Remote Servers: a server that stops answering shows Not responding instead of Connected
 - Share Devices: a connected client is listed by its computer or phone name
+- Share Devices: a client that reconnects or changes its name shows up in the server log
+- Device picker: a server's devices show the server icon, with the server's name on hover
+- Devices: the server icon on a server's devices is bolder and easier to read
+- Logs: fixed a device in another time zone opening its log with no history
+- Share Devices: the server log notes when a client stops viewing a log or screen
+- Desktop: run-headless.sh takes --tz to run the server in a time zone of its own
+- Remote Servers: fixed downloading and uploading files on a server's devices
+- Share Devices: the server log records every command, install and file transfer a client makes
+- Remote Servers: the client no longer logs its device-count poll of each server
+- Files: the path bar moved into the file panel, above the column headers
+- Files: type any path to open it with the pencil in the path bar or ⌘L
+- Files: status messages show in the middle of the status bar
+- Files: a running download or upload shows its progress in the status bar
+- Files: downloads show how far along they are as the bytes arrive

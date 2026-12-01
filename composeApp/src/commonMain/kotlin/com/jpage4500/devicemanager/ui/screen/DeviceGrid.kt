@@ -536,7 +536,7 @@ private fun PhoneGlyph(device: Device, ident: TileIdent?, height: Dp, busy: Bool
         // top bezel (9% of the height) where the slot would be
         device.serverName?.let { server ->
             AppIcon(
-                res = Res.drawable.server,
+                res = Res.drawable.server_mark,
                 size = height * 0.07f,
                 tint = stateColor,
                 contentDescription = server,

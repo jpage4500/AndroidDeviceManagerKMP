@@ -49,7 +49,7 @@ class DemoTransport : DeviceTransport {
         }
     }
 
-    override fun logcat(serial: String, since: String?): Flow<LogBatch> {
+    override fun logcat(serial: String, since: String?, zone: String?): Flow<LogBatch> {
         val device = ready(serial).getOrNull() ?: return emptyFlow()
         return DemoLog.stream(device, resuming = since != null)
     }
@@ -75,7 +75,8 @@ class DemoTransport : DeviceTransport {
         return lock.withLock { shell.files(device).list(path) }
     }
 
-    override suspend fun pullFile(serial: String, path: String): Result<ByteArray> {
+    // in memory, so there is no progress to give
+    override suspend fun pullFile(serial: String, path: String, onProgress: (Long) -> Unit): Result<ByteArray> {
         val device = ready(serial).getOrElse { return Result.failure(it) }
         return withContext(ioDispatcher) { lock.withLock { shell.files(device).read(path) } }
     }

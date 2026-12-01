@@ -50,6 +50,9 @@ internal class ShareScreenStream(private val device: Device, compress: Boolean) 
     private var paused = false
 
     private var frameId = 0L
+
+    /** frames sent so far, for the line logged when the stream closes. */
+    val framesSent: Long get() = frameId
     // consecutive failures, so a device that's gone logs once rather than four times a second
     private var failures = 0
 
@@ -73,7 +76,6 @@ internal class ShareScreenStream(private val device: Device, compress: Boolean) 
                 }
             }
             control.join()
-            log.d("run: ${device.serial} closed after $frameId frames")
             coroutineContext.cancelChildren()
         } finally {
             withContext(NonCancellable) { StayAwake.release(device) }
