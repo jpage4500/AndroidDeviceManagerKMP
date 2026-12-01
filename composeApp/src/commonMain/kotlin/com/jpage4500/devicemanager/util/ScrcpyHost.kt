@@ -20,7 +20,10 @@ expect object ScrcpyHost {
     /**
      * start [path] with [args] against [server] and leave it running — scrcpy is its own window.
      *
+     * [onExit] runs exactly once when it's gone — closed, crashed, or never started at all — so
+     * whatever [onExit] undoes can be done before calling this.
+     *
      * @return null once it has started, or why it couldn't
      */
-    suspend fun launch(path: String, args: List<String>, server: AdbServer): String?
+    suspend fun launch(path: String, args: List<String>, server: AdbServer, onExit: () -> Unit): String?
 }

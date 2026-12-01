@@ -80,7 +80,7 @@ private fun DevicePickerList(
     val shape = RoundedCornerShape(Dimens.cardCorner)
     val pickable = devices.filter { it.id in checked || canPick(it) }
     val allOn = pickable.isNotEmpty() && pickable.all { it.id in checked }
-    val onServerLabel = stringResource(Res.string.device_on_server)
+    val busy = rememberBusy()
     Column(
         Modifier
             .width(Dimens.tabPickerWidth)
@@ -136,7 +136,7 @@ private fun DevicePickerList(
                 PickerRow(enabled = enabled, onClick = { onChange(listOf(device.id), !on) }) {
                     CheckMark(on)
                     Spacer(Modifier.width(Dimens.navGap))
-                    PickerStateMark(device, onServerLabel)
+                    DeviceStateMark(device, busy = device.id in busy)
                     Spacer(Modifier.width(Dimens.gap))
                     Text(
                         device.displayName,
@@ -157,26 +157,6 @@ private fun DevicePickerList(
         Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.navGap, vertical = Dimens.gap)) {
             Spacer(Modifier.weight(1f))
             DialogButton(stringResource(Res.string.done), primary = true, onClick = onDone)
-        }
-    }
-}
-
-/**
- * a row's online/offline dot, or for a device read through a Device Manager server the server icon
- * in the same colour, saying which server when the pointer rests on it. Both sit in the same square,
- * so names line up either way.
- */
-@Composable
-private fun PickerStateMark(device: Device, onServerLabel: String) {
-    val color = if (device.isOnline) Colors.online else Colors.offline
-    val server = device.serverName
-    if (server != null) {
-        CellTooltip(text = { "$onServerLabel $server" }, modifier = Modifier.size(Dimens.stateIcon)) {
-            AppIcon(Res.drawable.server_mark, size = Dimens.stateIcon, tint = color, contentDescription = server)
-        }
-    } else {
-        Box(Modifier.size(Dimens.stateIcon), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(Dimens.tabDot).clip(CircleShape).background(color))
         }
     }
 }

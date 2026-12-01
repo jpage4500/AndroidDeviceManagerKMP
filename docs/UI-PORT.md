@@ -378,7 +378,8 @@ in `#4A505C`, a chevron for the sort, short separators in the header only, and f
 `material-icons-extended` (about 37MB, which EngageAdminKMP trims by hand), its cache here holds no iOS
 artifact, and it would trade away `DataTable`'s keyboard, type-ahead, column drag, tooltips and the
 log's scroll anchoring. The device-state colours are the Swing app's (`#188600` online, `#808080`
-offline, `#FB6D08` busy, `#FBF708` not-ready).
+offline, `#FB6D08` busy, `#FBF708` not-ready). Busy covers a device in use as well as one running a
+command: mirrored, or with its log streaming.
 
 That last one is unreadable as a thin bar on white, so the battery gauge's amber band uses `busy`
 rather than `unauthorized`.
@@ -629,7 +630,8 @@ trick dorkbox's Swing tray plays, so nothing native is given up that the Swing a
 - **Dialog, not window** — an ownerless dialog gets no taskbar button on Windows.
 - **Rows** — this computer's devices, then each connected server's under a "Server: name" heading
   (inline, where Swing used a submenu), each sorted by name and scrolling past the screen's height.
-  A row is the status icon, name and Mirror / Browse / Logs / Screenshot; a click elsewhere on it
+  A row is the device's mark (the device list's `DeviceStateMark` — dot or server icon, orange while
+  in use), name and Mirror / Browse / Logs / Screenshot; a click elsewhere on it
   shows the Devices page. A device that isn't ready is drawn disabled. Browse, Logs and Open bring
   the device list forward through `WindowManager.bringToFront`, which the window answers on its
   `raise` flow — the tray belongs to no window and can't raise one itself.

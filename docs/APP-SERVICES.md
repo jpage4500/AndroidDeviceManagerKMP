@@ -177,8 +177,8 @@ composable to show a snackbar from. One at a time, newest wins.
 On the desktop it's drawn **in the status bar**, the way FileExplorerKMP does it: the Devices,
 Files and Logs bars each wrap one segment in `StatusToastSlot`, which shows that segment normally
 and a tinted pill (icon, message, optional action button) while a toast is up — Devices gives up
-its centre activity line, Logs its count, and Files a centre slot that otherwise shows the
-latest `StatusManager` event laid over the bar. Clicking the pill dismisses it; a tooltip
+its centre activity line, Logs an empty centre slot laid over the count and switches, and Files
+a centre slot that otherwise shows the latest `StatusManager` event laid over the bar. Clicking the pill dismisses it; a tooltip
 repeats the message when it was clipped. In the bar it covers no row somebody is about to click.
 
 `ToastHost()`, placed once in `App`, floats the toast over the bottom of the window **only while no

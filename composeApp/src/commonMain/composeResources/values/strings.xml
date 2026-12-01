@@ -21,6 +21,7 @@
     <string name="tab_stopped">Not capturing</string>
     <string name="tab_online">Online</string>
     <string name="tab_offline">Offline</string>
+    <string name="tab_in_use">In use</string>
     <string name="logs_capture_from">Capture logs from</string>
     <string name="files_browse_on">Browse files on</string>
     <string name="picker_select_all">Select all</string>

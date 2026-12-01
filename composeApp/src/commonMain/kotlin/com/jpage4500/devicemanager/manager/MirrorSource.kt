@@ -73,9 +73,11 @@ class MirrorSource(
     /** capture until the scope is cancelled, with the frame rate counted alongside it. */
     suspend fun run() = coroutineScope {
         val counter = launch { countFrames() }
+        DeviceActivity.begin(deviceId)
         try {
             capture()
         } finally {
+            DeviceActivity.end(deviceId)
             counter.cancel()
         }
     }

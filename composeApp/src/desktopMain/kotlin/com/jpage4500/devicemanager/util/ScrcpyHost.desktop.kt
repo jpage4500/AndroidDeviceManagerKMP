@@ -28,7 +28,7 @@ actual object ScrcpyHost {
         }.onFailure { log.e("version: ${it.message}") }.getOrNull()
     }
 
-    actual suspend fun launch(path: String, args: List<String>, server: AdbServer): String? =
+    actual suspend fun launch(path: String, args: List<String>, server: AdbServer, onExit: () -> Unit): String? =
         withContext(Dispatchers.IO) {
             val builder = ProcessBuilder(listOf(path) + args).redirectErrorStream(true)
             HostPath.apply(builder.environment(), server)
@@ -36,8 +36,10 @@ actual object ScrcpyHost {
                 builder.start()
             } catch (e: Exception) {
                 log.e("launch: ${e.message}")
+                onExit()
                 return@withContext e.message ?: "couldn't start scrcpy"
             }
+            process.onExit().thenRun { onExit() }
             // drained for as long as scrcpy runs — a full pipe would stall it — keeping the tail for
             // an error message if it quits straight away
             val tail = ConcurrentLinkedDeque<String>()

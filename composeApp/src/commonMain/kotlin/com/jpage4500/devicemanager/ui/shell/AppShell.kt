@@ -127,6 +127,7 @@ private fun TabbedPageHeader(title: String, tabs: @Composable RowScope.() -> Uni
 @Composable
 private fun LogsPage(shell: ShellState, scope: CoroutineScope) {
     val devices by DeviceManager.devices.collectAsState()
+    val busy = rememberBusy()
     Column(Modifier.fillMaxSize()) {
         TabbedPageHeader(stringResource(Res.string.page_logs)) {
             DeviceTabStrip(
@@ -137,19 +138,21 @@ private fun LogsPage(shell: ShellState, scope: CoroutineScope) {
                 onPick = { shell.openLogs(listOf(it)) },
                 recent = RecentDevices.logs,
                 openGround = Colors.toolbarBg,
-                // live, paused, offline — or not capturing, when the stream ended with the device
-                // still there
+                // the device's own colour, as everywhere else — orange while its log streams, so
+                // live and paused are both orange — with the tooltip saying live, paused, offline,
+                // or not capturing when the stream ended with the device still there
                 status = { id ->
                     val tab = shell.logTabs.firstOrNull { it.deviceId == id }
                     val running = tab?.source?.running?.collectAsState()?.value ?: false
                     val paused = tab?.source?.paused?.collectAsState()?.value ?: false
-                    val online = devices.firstOrNull { it.id == id }?.isOnline == true
-                    when {
-                        !online -> TabStatus(Colors.offline, stringResource(Res.string.tab_offline))
-                        !running -> TabStatus(Colors.offline, stringResource(Res.string.tab_stopped))
-                        paused -> TabStatus(Colors.busy, stringResource(Res.string.tab_paused))
-                        else -> TabStatus(Colors.online, stringResource(Res.string.tab_live))
+                    val device = devices.firstOrNull { it.id == id }
+                    val label = when {
+                        device?.isOnline != true -> Res.string.tab_offline
+                        !running -> Res.string.tab_stopped
+                        paused -> Res.string.tab_paused
+                        else -> Res.string.tab_live
                     }
+                    TabStatus(device?.stateColor(id in busy) ?: Colors.offline, stringResource(label))
                 },
                 pickerTitle = stringResource(Res.string.logs_capture_from),
                 modifier = Modifier.weight(1f).padding(end = Dimens.pageGutter),

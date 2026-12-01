@@ -394,3 +394,6 @@
 - Files: status messages show in the middle of the status bar
 - Files: a running download or upload shows its progress in the status bar
 - Files: downloads show how far along they are as the bytes arrive
+- Devices: a device's mark turns orange while it's mirrored or its log is streaming
+- Menu bar: devices show the same dot or server icon as the device list
+- Logs: toasts show in the middle of the status bar

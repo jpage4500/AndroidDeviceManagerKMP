@@ -215,29 +215,39 @@ class LogsSource(private val deviceId: String) {
         startAppNames(scope)
         job = scope.launch {
             log.d("start: $deviceId since ${lastLogTime ?: "10 minutes ago"}")
-            DeviceManager.logcat(deviceId, lastLogTime).collect { batch ->
-                // merged rather than replaced: a map that arrives mid-batch is what the far end knew
-                // a moment ago, and a name already resolved is better than no name
-                if (batch.processes.isNotEmpty()) _apps.value = _apps.value + batch.processes
-                if (batch.lines.isEmpty()) return@collect
-                var changed = false
-                batch.lines.forEach { line ->
-                    val entry = LogEntry.parse(line, nextId++)
-                    // the entry's own date drops the milliseconds, and -T wants them
-                    if (entry.date != null) lastLogTime = line.trim().take(LOG_TIME_LENGTH)
-                    buffer.addLast(entry)
-                    if (filter?.invoke(entry) != false) {
-                        matched.addLast(entry)
-                        changed = true
-                    }
-                }
-                if (trim()) changed = true
-                _hold.value = heldNow()
-                _total.value = buffer.size
-                // one snapshot per batch, not per line — see the note on adbLogcat
-                if (changed && !_paused.value) publish()
+            DeviceActivity.begin(deviceId)
+            try {
+                stream()
+            } finally {
+                DeviceActivity.end(deviceId)
             }
             _running.value = false
+        }
+    }
+
+    /** the logcat stream into the buffer, until it ends or [stop] cancels it. */
+    private suspend fun stream() {
+        DeviceManager.logcat(deviceId, lastLogTime).collect { batch ->
+            // merged rather than replaced: a map that arrives mid-batch is what the far end knew
+            // a moment ago, and a name already resolved is better than no name
+            if (batch.processes.isNotEmpty()) _apps.value = _apps.value + batch.processes
+            if (batch.lines.isEmpty()) return@collect
+            var changed = false
+            batch.lines.forEach { line ->
+                val entry = LogEntry.parse(line, nextId++)
+                // the entry's own date drops the milliseconds, and -T wants them
+                if (entry.date != null) lastLogTime = line.trim().take(LOG_TIME_LENGTH)
+                buffer.addLast(entry)
+                if (filter?.invoke(entry) != false) {
+                    matched.addLast(entry)
+                    changed = true
+                }
+            }
+            if (trim()) changed = true
+            _hold.value = heldNow()
+            _total.value = buffer.size
+            // one snapshot per batch, not per line — see the note on adbLogcat
+            if (changed && !_paused.value) publish()
         }
     }
 

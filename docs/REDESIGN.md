@@ -91,9 +91,10 @@ Muted text is `#5B6470`, faint text `#646D79` — both pass 4.5:1 on white and o
 ### Tabs (Logs and Files)
 
 One tab per device. The open tab is white, taller, bold, and capped with a 3 dp green bar; the rest
-sit back in grey. The open tab joins the panel under it. Each tab has a status dot and a plain ×
-whose circle only shows on hover or focus, and its state as a tooltip — live, paused, not capturing
-or offline on Logs; online or offline on Files. A tab keeps capturing, and keeps its folder, while
+sit back in grey. The open tab joins the panel under it. Each tab has the device's mark (see
+Devices below — so orange while its log streams) and a plain × whose circle only shows on hover or
+focus, and its state as a tooltip — live, paused, not capturing or offline on Logs; online, in use
+or offline on Files. A tab keeps capturing, and keeps its folder, while
 another one is open. (Logs tabs used to badge the errors that arrived in the background; the red
 count was dropped as noise.)
 
@@ -101,8 +102,8 @@ Tabs shrink to 120 dp and no further; the ones that don't fit go into "N more �
 is always one of those showing. + is `DevicePickerButton`, the one device checklist the app has —
 "Capture logs from" on Logs, "Browse files on" on Files: every device listed, Select all at the top,
 ticking opens a tab and unticking closes it, and the list stays open until Done so several can be
-picked. A server's device has the server icon in place of its dot, and resting the pointer on it
-says which server. Scripts, Commands and Input use the same list for the devices they run on.
+picked. Each device has its mark, as in the device list, and resting the pointer on a server's
+icon says which server. Scripts, Commands and Input use the same list for the devices they run on.
 
 After the +, up to three chips for the devices that last had a tab on that page (`RecentDevices`,
 one list for Logs and one for Files, kept across launches) — only ones online with no tab open.
@@ -119,10 +120,13 @@ would shrink under 120 dp, and none show while tabs are in "N more".
 - Selection bar: a hint with nothing selected; with a selection, its count and Mirror, Screenshot,
   Record, Logs, Install, Type text, Terminal, Run script, Clear. Logs and Run script take the
   selection to their page.
-- Name column carries a status dot: online, offline, unauthorized ("accept the prompt on the
-  device" in place of the model). A device read through a Device Manager server has a server icon
-  in the dot's colour instead, and its tile has the same icon in place of the lit earpiece; the
-  name's tooltip says which server. The Server column (hidden by default) names it, and sorts by it.
+- Name column carries the device's **mark**: a dot, green online, grey offline, yellow
+  unauthorized ("accept the prompt on the device" in place of the model), **orange while it's in
+  use** — a command running on it, a mirror (built-in or scrcpy) open on it, or its log streaming
+  (`DeviceActivity`, merged with `DeviceManager.busy` by `rememberBusy`). A device read through a
+  Device Manager server has the server icon in that colour instead, and its tile has the same icon
+  in place of the lit earpiece; the name's tooltip says which server. The mark is one composable,
+  `DeviceStateMark`, and the pickers, the Logs and Files tabs and the menu-bar popup all draw it. The Server column (hidden by default) names it, and sorts by it.
 - A Details toggle beside List / Icons opens a 300 dp details panel: screen preview (click to
   mirror), every property the device reports (a click copies one), storage, Restart and
   Disconnect. It replaces the Device Details window. Its actions are the selection bar's.
@@ -400,7 +404,7 @@ Matching the canvas — the gaps found on 10/30:
   Add filter panel; an App rule picks from the apps in the log.
 - [x] **Right-click** — a heading (`TAG · Choreographer`); Show only / Hide lines containing this on
   Message; Copy the clicked column's value; filters first, then copies; Time offers only copies.
-- [x] **Tabs** — live / paused / offline dot with its state as a tooltip; + as a "Capture logs
+- [x] **Tabs** — the device's mark, with live / paused / offline as a tooltip; + as a "Capture logs
   from" checklist with Select all; a minimum tab width and a "N more" menu past it, so 45 tabs stay readable.
 - [x] **Layout** — the controls as a card joined to the open tab and the table in its own card,
   both inset by the gutter; error and warning rows tinted; the status bar a plain line (N of M lines
@@ -450,7 +454,7 @@ Matching the canvas — the gaps found on 10/30:
 - [x] **Places** — `/data/local/tmp` labelled Temp (adb). Screenshots stays
   `/sdcard/Pictures/Screenshots` (the canvas's `DCIM/Screenshots` is Samsung's).
 - [x] **Tabs** — "Browse files on" over the + checklist, the same one Logs uses;
-  the dot's state as a tooltip. `DeviceTabStrip` is shared with Logs, so this lands with the Logs
+  the mark's state as a tooltip. `DeviceTabStrip` is shared with Logs, so this lands with the Logs
   tab work.
 
 ### Phase 4 — Scripts

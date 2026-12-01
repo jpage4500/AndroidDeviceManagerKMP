@@ -22,7 +22,7 @@ import com.jpage4500.devicemanager.resources.*
 import com.jpage4500.devicemanager.ui.theme.*
 import org.jetbrains.compose.resources.stringResource
 
-/** what a tab's dot says: its colour, and the word its tooltip uses for it. */
+/** what a tab's mark says: its colour, and the word its tooltip uses for it. */
 class TabStatus(val color: Color, val label: String)
 
 /**
@@ -56,7 +56,7 @@ fun DeviceTabStrip(
     modifier: Modifier = Modifier,
     /** the open tab's ground — whatever the page under it starts with, so the two are one shape. */
     openGround: Color = Colors.listBg,
-    /** a tab's dot; null is the device's own online or offline. */
+    /** a tab's mark colour; null is the device's own — online, offline, or orange while in use. */
     status: @Composable (String) -> TabStatus? = { null },
     pickerTitle: String,
 ) {
@@ -65,7 +65,8 @@ fun DeviceTabStrip(
     val border = Colors.sidebarBorder
     val onlineLabel = stringResource(Res.string.tab_online)
     val offlineLabel = stringResource(Res.string.tab_offline)
-    val online = Colors.online
+    val inUseLabel = stringResource(Res.string.tab_in_use)
+    val busy = rememberBusy()
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -105,9 +106,18 @@ fun DeviceTabStrip(
                 key(id) {
                     val device = devices.firstOrNull { it.id == id }
                     val isOnline = device?.isOnline == true
+                    val inUse = id in busy
                     DeviceTab(
                         name = device?.displayName ?: Device.serialOf(id),
-                        status = status(id) ?: TabStatus(if (isOnline) online else Colors.offline, if (isOnline) onlineLabel else offlineLabel),
+                        server = device?.serverName,
+                        status = status(id) ?: TabStatus(
+                            color = device?.stateColor(inUse) ?: Colors.offline,
+                            label = when {
+                                !isOnline -> offlineLabel
+                                inUse -> inUseLabel
+                                else -> onlineLabel
+                            },
+                        ),
                         open = id == active,
                         openGround = openGround,
                         onClick = { onSelect(id) },
@@ -212,6 +222,7 @@ private fun MoreTabsButton(
 @Composable
 private fun DeviceTab(
     name: String,
+    server: String?,
     status: TabStatus,
     open: Boolean,
     openGround: Color,
@@ -247,13 +258,8 @@ private fun DeviceTab(
                 .padding(start = Dimens.rowPadding, end = Dimens.tabGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(Dimens.tabDot)
-                    .clip(CircleShape)
-                    .background(status.color)
-            )
-            Spacer(Modifier.width(Dimens.gap))
+            DeviceStateMark(server, status.color, hint = false)
+            Spacer(Modifier.width(Dimens.tabGap))
             Text(
                 text = name,
                 color = if (open) Colors.primaryText else Colors.secondaryText,
