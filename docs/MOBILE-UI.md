@@ -831,6 +831,10 @@ which is an in-memory device count and nothing more; `/api/devices` is re-read o
 changes, or when `DETAILS_REFRESH_SECS` elapses. A device plugged in at the desk still appears within
 seconds, without the phone asking the desk to survey its whole bench every three.
 
+**A poll that goes unanswered skips `/api/devices`** and empties the server's rows until `/api/info`
+answers again. `RemoteHttpTransport.responding` carries which it was, and the Remote Servers dialog
+shows an attached server that has stopped answering as **Not responding** rather than Connected.
+
 **Mirroring over this route goes down `/ws/screen`, not polled `/api/screenshot`** —
 `RemoteScreenStream`, reached through `DeviceTransport.screenStream`. One connection carrying JPEG at
 an interval the server keeps, with every tap a text frame back up it instead of a POST of its own:

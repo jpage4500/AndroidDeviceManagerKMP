@@ -374,3 +374,9 @@
 - Devices: a Server column, hidden by default, names the server a device is read through
 - Devices: a server's devices show a server icon in place of the status dot
 - Devices: fixed a server's devices showing as Not responding
+12/01
+- Desktop: fixed the headless server reporting a crash on every start
+- Desktop: Share Devices no longer lists Docker and other container networks
+- Desktop: the share server no longer logs every client's device-count poll
+- Remote Servers: a server that stops answering shows Not responding instead of Connected
+- Share Devices: a connected client is listed by its computer or phone name

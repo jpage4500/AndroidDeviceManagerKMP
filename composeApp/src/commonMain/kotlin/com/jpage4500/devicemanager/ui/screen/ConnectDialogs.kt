@@ -130,6 +130,7 @@ fun PairQrDialog(onDismiss: () -> Unit) {
 fun RemoteServersDialog(onDismiss: () -> Unit) {
     val servers by ServerManager.servers.collectAsState()
     val connectedKeys by ServerManager.connectedKeys.collectAsState()
+    val notRespondingKeys by ServerManager.notRespondingKeys.collectAsState()
     val scope = rememberCoroutineScope()
     val paste = rememberClipboardPaste()
 
@@ -211,6 +212,8 @@ fun RemoteServersDialog(onDismiss: () -> Unit) {
                         ServerColumn.PORT -> TableText(server.port.toString())
                         ServerColumn.STATUS -> {
                             val status = when {
+                                // attached, but its last poll went unanswered — stopped, or moved port
+                                connected && server.key in notRespondingKeys -> Res.string.chip_stale to Colors.error
                                 connected -> Res.string.connect_status_connected to Colors.online
                                 connecting[server.key] == true -> Res.string.connect_status_connecting to Colors.busy
                                 else -> Res.string.connect_status_disconnected to Colors.error

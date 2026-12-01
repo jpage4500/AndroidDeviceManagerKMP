@@ -28,6 +28,9 @@ expect object ShareHost {
     /** the addresses a client could reach this machine at, LAN ones first. Slow — reverse DNS. */
     suspend fun networks(): List<LocalNetwork>
 
-    /** what this computer calls itself, for a server nobody has named. Slow on a Mac with no DNS. */
+    /**
+     * what this computer calls itself — the name of a server nobody has named, and the
+     * `x-client-name` a client sends. a phone's is its device name. Slow on a Mac with no DNS.
+     */
     suspend fun hostName(): String?
 }

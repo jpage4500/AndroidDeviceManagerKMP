@@ -50,7 +50,8 @@ internal object ShareApi {
             return ShareResponse.text("Unauthorized", HttpStatusCode.Unauthorized)
         }
         ShareServer.trackClient(request.remoteIp, clientName(request))
-        log.v("handle: ${request.method.value} ${request.path} from ${request.remoteIp}")
+        // not /api/info: every connected client polls it every few seconds, which buried the log
+        if (request.path != API_INFO) log.v("handle: ${request.method.value} ${request.path} from ${request.remoteIp}")
         return when (request.path) {
             API_INFO -> info()
             API_DEVICES -> devices()

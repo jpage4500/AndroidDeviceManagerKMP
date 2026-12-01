@@ -694,7 +694,8 @@ Two buttons under it open windows of their own (`ConnectDialogs.kt`). **Pair wit
 it, and pairing closes it with a toast. **Connect Remote Server** is `RemoteServerDialog`: the saved
 Device Manager servers, the tick attaching or detaching each (several at once), with Add Server,
 Paste Connection, Edit and Remove. Adding connects first, so a bad token says so in the form rather
-than leaving a dead row. No colour column and no name field: `SavedServer` has no colour, and the
+than leaving a dead row. Status is Connected, Connecting…, Disconnected, or Not responding for a
+ticked server whose last `/api/info` poll failed. No colour column and no name field: `SavedServer` has no colour, and the
 name is whatever `/api/info` says.
 
 **Logs** (`LogsScreen`) — two rows of controls over the table. The first: search and the filter box

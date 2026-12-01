@@ -49,6 +49,10 @@ java -jar adm-all.jar --server --port 8765 --token "my-secret-token"
 - The log prints the name, token, port and one `adm://` string per network — on stdout and in the
   log file.
 - It skips the background update check and `autoStart`, so a saved port never wins over `--port`.
+- Toasts are off (`ToastManager.headless`), string lookup included: resolving a `Res.string` loads
+  skiko's native library for the system theme, which needs `libGL.so.1`, and a server usually
+  lacks it. Code that runs headless must not call `getString(Res.string…)` itself — pass the
+  resource to `ToastManager.showToast` instead.
 - `--log-level verbose|debug|info|warn|error` sets the log file's level for that run, over the
   debug-mode setting. Not saved — the service passes it again every start.
 
@@ -75,13 +79,16 @@ curl -fsSL https://raw.githubusercontent.com/jpage4500/AndroidDeviceManagerKMP/m
 
 ### Trying a dev build: `scripts/deploy-headless.sh`
 
-Builds `adm-all.jar` and copies it with `run-headless.sh` to `jpage@192.168.0.160:~/device-manager/`
+Builds `adm-all.jar` and copies it with `run-headless.sh` to `jpage@192.168.0.160:~/android-device-manager/`
 (override with `user@host [dir]`, or `ADM_DEPLOY_HOST` / `ADM_DEPLOY_DIR`). It deletes the folder's
 `.version`, so a later run without `--local` downloads the release rather than taking this jar for
-it. `--run` starts it over ssh; otherwise run `~/device-manager/run-headless.sh --local` there.
+it. `--run` starts it over ssh; otherwise run `~/android-device-manager/run-headless.sh --local` there.
 `--skip-build` copies the jar already built. Files go up to a staging folder and are moved over the
 live ones, since rewriting the jar under a running JVM crashes it; when the `android-device-manager`
-service is active it then restarts it (asking for sudo), which is how a service install is updated.
+service is installed it then restarts it (asking for sudo), which is how a service install is
+updated. A service that doesn't run that folder with `--local` — one installed from a release — is
+reinstalled with `--local` instead, since a plain restart would download the release over the jar;
+`run-headless.sh --install-service` puts it back on releases.
 
 ## Where the code is
 
@@ -134,9 +141,14 @@ Java, and unmaintained since 2016.
 - **The address is picked in the dialog**, not in a prompt per click as in Swing. Addresses are
   listed LAN-first, and the first LAN one is chosen — the only kind a phone on the same Wi-Fi can
   reach. VPN, Wi-Fi and Ethernet labels come from the interface name, and on a Mac from
-  `networksetup -listallhardwareports`.
+  `networksetup -listallhardwareports`. Container bridges — docker's `docker0`, `br-…` and `veth…`,
+  libvirt, LXC, podman, kubernetes CNI — aren't listed: nothing off the machine can reach them.
 - **The server's name** is what was typed, or else the computer's own: `scutil --get ComputerName`
   on a Mac, `COMPUTERNAME` on Windows, the host name elsewhere.
+- **A client names itself the same way** in its `x-client-name` header, which is what the server's
+  client list shows — as the Swing client did. A phone sends its device name: Android's
+  `device_name` setting or else the model, and on iOS `UIDevice.name`, which is just "iPhone" since
+  iOS 16.
 - **A screen stream wakes the device and keeps it awake** (`stay_on_while_plugged_in` = 7), and
   puts the old value back when the last stream of that device closes — counted, since two clients
   can watch one device.

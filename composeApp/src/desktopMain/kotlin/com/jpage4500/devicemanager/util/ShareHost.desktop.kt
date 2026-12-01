@@ -60,6 +60,13 @@ internal object LocalNetworks {
     private const val DEVICE_KEY = "Device: "
     private const val COMMAND_TIMEOUT_SECS = 2L
 
+    // bridges a container host makes for its own guests: docker's (docker0, br-<id>, veth*), libvirt's,
+    // lxc/lxd's, podman's and the kubernetes cni ones. nothing off this machine can reach their
+    // addresses — a linux box running docker listed three of them ahead of its real LAN
+    private val CONTAINER_PREFIXES = listOf(
+        "docker", "br-", "veth", "virbr", "lxcbr", "lxdbr", "podman", "cni", "flannel", "cali", "vxlan",
+    )
+
     // en0 -> Wi-Fi, from `networksetup`. read once: it only changes when hardware does
     private var macPorts: Map<String, String>? = null
 
@@ -67,7 +74,7 @@ internal object LocalNetworks {
         val list = mutableListOf<LocalNetwork>()
         try {
             for (iface in NetworkInterface.getNetworkInterfaces()) {
-                if (iface.isLoopback || !iface.isUp) continue
+                if (iface.isLoopback || !iface.isUp || isContainerBridge(iface.name)) continue
                 for (address in iface.inetAddresses) {
                     // IPv4 only: an IPv6 address in a connection string is a support call
                     if (address !is Inet4Address || address.isLoopbackAddress) continue
@@ -87,6 +94,8 @@ internal object LocalNetworks {
         }
         return list.sortedByDescending { it.isLocalNetwork }
     }
+
+    private fun isContainerBridge(name: String) = CONTAINER_PREFIXES.any { name.startsWith(it, ignoreCase = true) }
 
     /** Wi-Fi, Ethernet, VPN or Virtual — null when nothing about the interface says. */
     private fun typeOf(iface: NetworkInterface): String? {

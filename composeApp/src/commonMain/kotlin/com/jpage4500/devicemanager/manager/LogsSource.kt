@@ -8,7 +8,6 @@ import com.jpage4500.devicemanager.transport.*
 import com.jpage4500.devicemanager.util.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import org.jetbrains.compose.resources.getString
 
 /**
  * one device's `logcat`, buffered and filtered.
@@ -208,9 +207,7 @@ class LogsSource(private val deviceId: String) {
         // no explanation is the worst way to say so
         if (!DeviceManager.canStreamLogs(deviceId)) {
             log.w("start: $deviceId can't stream logs")
-            scope.launch {
-                ToastManager.showToast(getString(Res.string.logs_no_stream), success = false)
-            }
+            ToastManager.showToast(Res.string.logs_no_stream, success = false)
             return
         }
         _running.value = true

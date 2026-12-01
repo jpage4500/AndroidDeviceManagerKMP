@@ -19,6 +19,7 @@ import com.jpage4500.devicemanager.ui.components.*
 import com.jpage4500.devicemanager.ui.theme.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import org.jetbrains.compose.resources.*
 
 private val log = LoggerConfig.createLogger("ToastManager")
 
@@ -54,6 +55,25 @@ object ToastManager {
 
     // how many status bars are composed and drawing [current]; while any is, [ToastHost] stays quiet
     internal var statusBars by mutableIntStateOf(0)
+
+    // no window to draw in: set by the desktop's --server mode, where a toast is only a log line
+    var headless = false
+
+    /**
+     * a toast whose text is a string resource, looked up only when there's somewhere to show it.
+     *
+     * headless skips the lookup as well as the toast: resolving a resource reads the system theme
+     * through skiko's native library, which needs libGL — missing on a server, and the
+     * ExceptionInInitializerError it throws was recorded as a crash, reported on the next start, and
+     * hit again by that report's own toast.
+     */
+    fun showToast(message: StringResource, vararg formatArgs: Any, success: Boolean? = null) {
+        if (headless) {
+            log.d("showToast: headless, skipped $message")
+            return
+        }
+        scope.launch { showToast(getString(message, *formatArgs), success) }
+    }
 
     fun showToast(
         message: String,

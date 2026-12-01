@@ -32,7 +32,6 @@ class RemoteHttpTransport(
      *  which saved server the app is currently on. */
     val baseUrl: String,
     private val authToken: String,
-    private val clientName: String = "Device Manager",
 ) : DeviceTransport {
 
     private val log = LoggerConfig.createLogger("RemoteHttpTransport")
@@ -62,7 +61,7 @@ class RemoteHttpTransport(
 
     private fun HttpRequestBuilder.auth() {
         header(HttpHeaders.Authorization, "Bearer $authToken")
-        header("x-client-name", clientName)
+        header("x-client-name", clientName ?: Branding.shortName)
     }
 
     /**
@@ -73,6 +72,8 @@ class RemoteHttpTransport(
      * it hands back is what the saved entry should be labelled with instead of an IP address.
      */
     suspend fun info(): Result<ServerInfo> = runCatching {
+        // every connection starts here, so the name is known before any other request needs it
+        if (clientName == null) clientName = ShareHost.hostName() ?: Branding.shortName
         val response = client.get("$baseUrl/api/info") { auth() }
         if (response.status == HttpStatusCode.Unauthorized) {
             throw IllegalStateException("wrong auth token")
@@ -97,6 +98,18 @@ class RemoteHttpTransport(
     /** everything a row shows is in `/api/devices` already — see [DeviceTransport.hasDeviceDetails]. */
     override val hasDeviceDetails: Boolean get() = true
 
+    // true to start with: a transport is only attached once its `/api/info` has answered
+    private val _responding = MutableStateFlow(true)
+
+    /**
+     * whether the server answered the last poll in [devices].
+     *
+     * attached is not the same as answering: a server that stops, or moves to another port, leaves
+     * its transport attached and polling, and the Remote Servers dialog said Connected over a
+     * device list that had gone empty.
+     */
+    val responding: StateFlow<Boolean> = _responding.asStateFlow()
+
     /**
      * poll `/api/info`, and only re-read the device list when it is worth reading.
      *
@@ -113,9 +126,23 @@ class RemoteHttpTransport(
         while (currentCoroutineContext().isActive) {
             val refreshMs =
                 SettingsManager.getInt(AppPref.DETAILS_REFRESH_SECS).coerceAtLeast(5) * 1000L
-            val info = info().getOrNull()
-            info?.serverName?.takeIf { it.isNotBlank() }?.let { infoName = it }
-            val count = info?.deviceCount ?: -1
+            val result = info()
+            if (result.isSuccess != _responding.value) {
+                if (result.isSuccess) log.i("devices: $label is answering again")
+                else log.w("devices: $label stopped answering: ${result.exceptionOrNull()?.message}")
+                _responding.value = result.isSuccess
+            }
+            val info = result.getOrNull()
+            if (info == null) {
+                // no point asking for the list from a server that didn't answer for its count — it
+                // was a second failed request every poll. the rows go, and come back with the server
+                if (knownCount != 0) emit(emptyList())
+                knownCount = 0
+                delay(INFO_POLL_MS)
+                continue
+            }
+            info.serverName?.takeIf { it.isNotBlank() }?.let { infoName = it }
+            val count = info.deviceCount
             val now = DateUtils.nowMs()
             if (count != knownCount || now - lastFetchMs >= refreshMs) {
                 val devices = fetchDevices().getOrElse { emptyList() }
@@ -347,5 +374,13 @@ class RemoteHttpTransport(
          * plugged in at the desk appear here within a few seconds rather than on the slow timer.
          */
         private const val INFO_POLL_MS = 5_000L
+
+        /**
+         * what this app tells a server it is — the `x-client-name` header, which names it in the
+         * server's client list. this machine's name, as the Swing client sent; resolved once, since
+         * on a Mac it is a `scutil` call.
+         */
+        @Volatile
+        private var clientName: String? = null
     }
 }
