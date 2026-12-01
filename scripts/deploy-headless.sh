@@ -7,7 +7,8 @@
 #   user@host     where to copy to (default: $ADM_DEPLOY_HOST, else jpage@192.168.0.160)
 #   dir           folder on that host (default: $ADM_DEPLOY_DIR, else device-manager in its home)
 #   --skip-build  copy the jar already built
-#   --run         then start it over ssh in the foreground (ctrl-c stops it)
+#   --run         then start it over ssh in the foreground (ctrl-c stops it); ignored
+#                 when the service is running, which is restarted instead
 #
 # On the host, run it with the jar as copied — --local keeps run-headless.sh from swapping it for
 # the GitHub release:
@@ -30,7 +31,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --skip-build) BUILD=0; shift ;;
         --run)        RUN=1; shift ;;
-        -h|--help)    sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)    sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*)           echo "unknown option: $1" >&2; exit 2 ;;
         *)            POSITIONAL+=("$1"); shift ;;
     esac
@@ -46,13 +47,26 @@ if [ "$BUILD" -eq 1 ]; then
 fi
 [ -f "$JAR" ] || { echo "no jar at $JAR - run without --skip-build" >&2; exit 1; }
 
+SERVICE="android-device-manager"
+STAGE="$DIR/.incoming"
+
 echo "copying to $HOST:$DIR/ ..."
-# a stale .version would make a later run without --local think this jar is that release
-ssh "$HOST" "mkdir -p $DIR && rm -f $DIR/.version"
-scp "$JAR" scripts/run-headless.sh "$HOST:$DIR/"
-ssh "$HOST" "chmod 755 $DIR/run-headless.sh"
+# upload beside the live files, then mv over them: a running jvm reads classes from its jar lazily,
+# and scp rewriting that same file under it crashes it. a stale .version would make a later run
+# without --local think this jar is that release
+ssh "$HOST" "mkdir -p $STAGE"
+scp "$JAR" scripts/run-headless.sh "$HOST:$STAGE/"
+ssh "$HOST" "chmod 755 $STAGE/run-headless.sh && mv -f $STAGE/* $DIR/ && rmdir $STAGE && rm -f $DIR/.version"
 
 echo "✅ deployed in ${SECONDS}s"
+
+# a service keeps running the old jar until it restarts. -t so sudo can ask for a password
+if ssh "$HOST" "systemctl is-active --quiet $SERVICE" 2>/dev/null; then
+    echo "restarting the $SERVICE service..."
+    ssh -t "$HOST" "sudo systemctl restart $SERVICE"
+    echo "follow it with: ssh -t $HOST $DIR/run-headless.sh --logs"
+    exit 0
+fi
 
 if [ "$RUN" -eq 1 ]; then
     # -t so ctrl-c reaches the server

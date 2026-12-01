@@ -79,7 +79,9 @@ Builds `adm-all.jar` and copies it with `run-headless.sh` to `jpage@192.168.0.16
 (override with `user@host [dir]`, or `ADM_DEPLOY_HOST` / `ADM_DEPLOY_DIR`). It deletes the folder's
 `.version`, so a later run without `--local` downloads the release rather than taking this jar for
 it. `--run` starts it over ssh; otherwise run `~/device-manager/run-headless.sh --local` there.
-`--skip-build` copies the jar already built.
+`--skip-build` copies the jar already built. Files go up to a staging folder and are moved over the
+live ones, since rewriting the jar under a running JVM crashes it; when the `android-device-manager`
+service is active it then restarts it (asking for sudo), which is how a service install is updated.
 
 ## Where the code is
 
