@@ -19,6 +19,8 @@ import com.jpage4500.devicemanager.resources.*
 import com.jpage4500.devicemanager.ui.theme.*
 import com.jpage4500.devicemanager.util.*
 import kotlinx.coroutines.*
+import kotlin.math.*
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -77,17 +79,33 @@ fun RunResults(
         }
         // one row is the whole run: its output is what there is to see, without a click
         val shownId = outputFor ?: devices.singleOrNull()?.deviceId
-        ResultHeader()
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
-                ResultRow(device, striped = index % 2 == 1, selected = device.deviceId == shownId) { onOutputFor(device.deviceId) }
+        val shown = devices.firstOrNull { it.deviceId == shownId }
+        // the rows over the output, with a divider to drag between them — where it was left is
+        // [AppPref.RUN_RESULTS_PCT], shared by Commands and Scripts
+        var fraction by remember { mutableStateOf(SettingsManager.getInt(AppPref.RUN_RESULTS_PCT) / 100f) }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val total = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(fraction).fillMaxWidth()) {
+                    ResultHeader()
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
+                            ResultRow(device, striped = index % 2 == 1, selected = device.deviceId == shownId) { onOutputFor(device.deviceId) }
+                        }
+                    }
+                }
+                HorizontalSplitter(
+                    onDrag = { delta -> fraction = (fraction + delta / total).coerceIn(MIN_SPLIT, 1f - MIN_SPLIT) },
+                    onDragStopped = { SettingsManager.setInt(AppPref.RUN_RESULTS_PCT, (fraction * 100).roundToInt()) },
+                )
+                Output(shown, onSend, Modifier.weight(1f - fraction).fillMaxWidth())
             }
         }
-        HorizontalDivider(color = Colors.tableRule)
-        val shown = devices.firstOrNull { it.deviceId == shownId }
-        Output(shown, onSend, Modifier.weight(1f).fillMaxWidth())
     }
 }
+
+// neither pane drags shut: a sliver of each stays to grab
+private const val MIN_SPLIT = 0.12f
 
 @Composable
 private fun ResultHeader() {
@@ -155,35 +173,89 @@ private fun ResultRow(device: DeviceRun, striped: Boolean, selected: Boolean, on
 
 @Composable
 private fun Output(device: DeviceRun?, onSend: ((String, String) -> Unit)?, modifier: Modifier) {
+    val wrap by SettingsManager.getBoolAsState(AppPref.RUN_OUTPUT_WRAP)
     Column(modifier.background(Colors.toolbarBg)) {
-        Text(
-            if (device == null) stringResource(Res.string.run_pick_result) else stringResource(Res.string.run_output, device.name),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = Colors.secondaryText,
-            modifier = Modifier.padding(horizontal = Dimens.rowPadding, vertical = Dimens.liveDot),
-        )
+        val lines = device?.output.orEmpty()
+        val text = remember(lines) { lines.joinToString("\n") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (device == null) stringResource(Res.string.run_pick_result) else stringResource(Res.string.run_output, device.name),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Colors.secondaryText,
+                modifier = Modifier.weight(1f).padding(horizontal = Dimens.rowPadding, vertical = Dimens.liveDot),
+            )
+            if (lines.isNotEmpty()) {
+                Row(Modifier.padding(end = Dimens.gap), horizontalArrangement = Arrangement.spacedBy(Dimens.tabGap)) {
+                    val copy = rememberClipboardCopy()
+                    val copied = stringResource(Res.string.run_output_copied)
+                    OutputButton(Res.drawable.wrap, stringResource(Res.string.run_wrap_output), active = wrap) {
+                        SettingsManager.setBoolean(AppPref.RUN_OUTPUT_WRAP, !wrap)
+                    }
+                    OutputButton(Res.drawable.copy, stringResource(Res.string.run_copy_output)) {
+                        copy(text)
+                        ToastManager.showToast(copied)
+                    }
+                }
+            }
+        }
         if (device == null) return@Column
-        val lines = device.output
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (lines.isEmpty()) {
                 Text(stringResource(Res.string.run_no_output), style = MaterialTheme.typography.bodySmall,
                     color = Colors.secondaryText, modifier = Modifier.padding(horizontal = Dimens.rowPadding))
             } else {
-                val list = rememberLazyListState()
-                // follows the tail while the script is still printing
-                LaunchedEffect(lines) { list.scrollToItem(lines.lastIndex) }
-                SelectionContainer {
-                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = Dimens.rowPadding), state = list) {
-                        items(lines) { line ->
-                            Text(line, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, color = Colors.primaryText)
-                        }
+                // one Text, not a LazyColumn of lines: a selection anchored in a line the list had
+                // disposed (scrolled off, or replaced by the next run) crashed the app on the next
+                // drag or shift-click — SelectionContainer can't follow selectables that go away.
+                // keyed by the run, so a new run or another device starts with nothing selected
+                key(device.deviceId, device.startedMs) {
+                    // unwrapped text scrolls both ways; wrapped only needs the one
+                    val vertical = rememberScrollState()
+                    val horizontal = rememberScrollState()
+                    // follows the tail while the script is still printing
+                    LaunchedEffect(Unit) { snapshotFlow { vertical.maxValue }.collect { vertical.scrollTo(it) } }
+                    SelectionContainer(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(vertical)
+                            .then(if (wrap) Modifier else Modifier.horizontalScroll(horizontal)),
+                    ) {
+                        Text(
+                            text,
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Colors.primaryText,
+                            softWrap = wrap,
+                            modifier = (if (wrap) Modifier.fillMaxWidth() else Modifier).padding(horizontal = Dimens.rowPadding),
+                        )
                     }
+                    AppVerticalScrollbar(vertical, Modifier.align(Alignment.CenterEnd))
+                    if (!wrap) AppHorizontalScrollbar(horizontal, Modifier.align(Alignment.BottomCenter))
                 }
             }
         }
         if (onSend != null && device.state == RunState.RUNNING) {
             ReplyField(Modifier.fillMaxWidth().padding(Dimens.gap)) { onSend(device.deviceId, it) }
+        }
+    }
+}
+
+/** a small icon at the end of the output's title, its name as a tooltip; [active] is a toggle that's on. */
+@Composable
+private fun OutputButton(icon: DrawableResource, label: String, active: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(Dimens.corner)
+    CellTooltip(text = { label }) {
+        Box(
+            Modifier
+                .size(Dimens.chipHeight)
+                .clip(shape)
+                .background(Colors.menuBg)
+                .border(Dimens.hairline, if (active) Colors.accent else Colors.sidebarBorder, shape)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(icon, size = Dimens.icon, tint = if (active) Colors.accent else Colors.secondaryText, contentDescription = label)
         }
     }
 }

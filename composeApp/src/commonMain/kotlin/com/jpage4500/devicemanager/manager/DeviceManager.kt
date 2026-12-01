@@ -280,7 +280,10 @@ object DeviceManager {
                 transport.devices().collect { devices ->
                     // the connection is stamped on here and nowhere else, so a transport never has
                     // to know its own devices' ids
-                    val stamped = distinctSerials(devices).map { it.copy(connectionId = transport.id) }
+                    val serverName = transport.serverName
+                    val stamped = distinctSerials(devices).map {
+                        it.copy(connectionId = transport.id, serverName = serverName)
+                    }
                     setDevices(transport, stamped)
                     // remember any wireless device we can see, so the connect dialog opens with a
                     // list rather than an empty field

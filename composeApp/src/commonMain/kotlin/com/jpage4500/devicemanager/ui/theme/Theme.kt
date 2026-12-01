@@ -220,6 +220,8 @@ object Dimens {
     // two lines a row — name over model — unless the compact density is on
     val deviceRowHeight = 44.dp
     val stateDot = 8.dp
+    // the state shown as a server icon instead of the dot, for a device read through a server
+    val stateIcon = 14.dp
     // the Devices icon view: a tile is the phone frame with everything inside it, and never
     // narrower than a name needs however small the frame is dragged
     val deviceTileMinWidth = 72.dp
@@ -280,9 +282,6 @@ object Dimens {
     val appColumnUsed = 120.dp
     // Scripts: the list down the left, and the results table's fixed columns
     val scriptListWidth = 260.dp
-    // Commands: the saved and recent list down the left — wider than Scripts', a command is longer
-    // than a script's name
-    val commandListWidth = 300.dp
     val resultDeviceWidth = 180.dp
     val resultStateWidth = 90.dp
     val resultExitWidth = 56.dp

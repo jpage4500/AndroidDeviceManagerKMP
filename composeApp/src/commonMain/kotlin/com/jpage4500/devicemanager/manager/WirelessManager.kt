@@ -36,28 +36,29 @@ object WirelessManager {
         val now = devices.filter { it.isWireless && it.isOnline }
         val wasOnline = online[connectionId].orEmpty()
         online[connectionId] = now.mapTo(mutableSetOf()) { it.serial }
-        var list = _recent.value
-        now.forEach { device ->
-            val entry = WirelessDevice.fromSerial(device.serial, device.displayName) ?: return@forEach
-            val existing = list.firstOrNull { it.serial == entry.serial }
-            val arrived = device.serial !in wasOnline
-            if (!arrived && existing?.name == entry.name) return@forEach
-            val stamp = if (arrived || existing == null) DateUtils.nowMs() else existing.lastSeenMs
-            list = list.filterNot { it.serial == entry.serial } + entry.copy(lastSeenMs = stamp)
+        change { current ->
+            var list = current
+            now.forEach { device ->
+                val entry = WirelessDevice.fromSerial(device.serial, device.displayName) ?: return@forEach
+                val existing = list.firstOrNull { it.serial == entry.serial }
+                val arrived = device.serial !in wasOnline
+                if (!arrived && existing?.name == entry.name) return@forEach
+                val stamp = if (arrived || existing == null) DateUtils.nowMs() else existing.lastSeenMs
+                list = list.filterNot { it.serial == entry.serial } + entry.copy(lastSeenMs = stamp)
+            }
+            list
         }
-        if (list != _recent.value) save(list)
     }
 
     fun add(host: String, port: Int) {
         val entry = WirelessDevice(host, port, lastSeenMs = DateUtils.nowMs())
-        if (_recent.value.any { it.serial == entry.serial }) return
         log.d("add: ${entry.serial}")
-        save(_recent.value + entry)
+        change { list -> if (list.any { it.serial == entry.serial }) list else list + entry }
     }
 
     fun forget(serial: String) {
         log.d("forget: $serial")
-        save(_recent.value.filterNot { it.serial == serial })
+        change { list -> list.filterNot { it.serial == serial } }
     }
 
     /** the address to put in the dialog's field: whatever was connected to last. */
@@ -133,15 +134,27 @@ object WirelessManager {
         _recent.value = if (on) emptyList() else load()
     }
 
-    private fun save(list: List<WirelessDevice>) {
-        // newest last, oldest dropped
-        val trimmed = list.takeLast(WirelessDevice.MAX_RECENT)
-        _recent.value = trimmed
-        if (!demo) SettingsManager.setString(AppPref.RECENT_WIRELESS, JsonUtils.toJson(trimmed))
+    /**
+     * one atomic edit of the list, saved if it changed.
+     *
+     * [remember] runs on the device-list collector's thread and [add] on the UI's, so a plain
+     * read-then-write let a connect and the list push it caused both append the same serial —
+     * saved, that duplicate crashed the Connect table on every launch after.
+     */
+    private fun change(transform: (List<WirelessDevice>) -> List<WirelessDevice>) {
+        var changed = false
+        _recent.update { old -> tidy(transform(old)).also { changed = it != old } }
+        // the current value rather than this call's result, so a slower writer can't save a stale list
+        if (changed && !demo) SettingsManager.setString(AppPref.RECENT_WIRELESS, JsonUtils.toJson(_recent.value))
     }
 
+    /** one entry per serial, the newest kept; newest last, oldest dropped. */
+    private fun tidy(list: List<WirelessDevice>): List<WirelessDevice> =
+        list.asReversed().distinctBy { it.serial }.asReversed().takeLast(WirelessDevice.MAX_RECENT)
+
+    // tidied, so a list saved with a duplicate before [change] existed is repaired on read
     private fun load(): List<WirelessDevice> =
-        JsonUtils.stringToList(SettingsManager.getString(AppPref.RECENT_WIRELESS))
+        tidy(JsonUtils.stringToList(SettingsManager.getString(AppPref.RECENT_WIRELESS)))
 
     // the adb server browses continuously, so a code dialog that is up has usually been seen already
     private const val PAIR_LOOKUP_MS = 3_000L

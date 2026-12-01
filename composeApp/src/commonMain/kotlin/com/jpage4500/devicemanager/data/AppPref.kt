@@ -40,7 +40,7 @@ enum class AppPref(val key: String, val defaultValue: Any? = null) {
     FILES_COLUMN_WIDTHS("files_column_widths"),             // JSON map of FileColumn name -> px
     FILES_RECENT_PATHS("files_recent_paths"),               // newline-separated paths from "Go To…"
     FILES_BOOKMARKS("files_bookmarks"),                     // newline-separated bookmarked folders, any device
-    HIDDEN_COLUMNS("hidden_columns"),                       // comma-separated column ids the table hides — a DeviceColumn name or a CustomColumn id
+    HIDDEN_COLUMNS("hidden_columns"),                       // comma-separated column ids the table hides — a DeviceColumn name or a CustomColumn id; "-ID" marks a hide-by-default column shown
     COLUMN_ORDER("column_order"),                           // comma-separated column ids, left to right
     COLUMN_WIDTHS("column_widths"),                         // JSON map of column id -> px width the user dragged to
     DEVICE_SORT("device_sort"),                             // "<column id>,<asc|desc>"
@@ -71,6 +71,7 @@ enum class AppPref(val key: String, val defaultValue: Any? = null) {
     LOGS_SCROLL_SIDEWAYS("logs_scroll_sideways", true),     // log table: scroll sideways, or end the message column at the edge
     DEVICES_COMPACT("devices_compact", false),              // device table: one line a row instead of name over model
     MESSAGE_WRAP("message_wrap", false),                    // message viewer: line wrapping
+    RUN_OUTPUT_WRAP("run_output_wrap", true),               // Commands and Scripts output: line wrapping
     MESSAGE_AUTO_FORMAT("message_auto_format", true),       // message viewer: pretty-print JSON on open
     CHECK_UPDATES("check_updates", true),                   // desktop: look for a new release once a day
     SCRCPY_SHOW_TOUCHES("scrcpy_show_touches", true),       // --show-touches — the Swing app's defaults, all three on
@@ -90,6 +91,8 @@ enum class AppPref(val key: String, val defaultValue: Any? = null) {
     LOGS_MAX_LINES("logs_max_lines", 200_000),              // ring buffer per log tab — the Swing app's default
     LOGS_FONT_SIZE("logs_font_size", 13),                   // log table text size, ⌘+/⌘- adjusts it
     SCRIPT_SOURCE_PCT("script_source_pct", 35),             // Scripts page: the source's share of source + results, dragged
+    COMMAND_LIST_WIDTH("command_list_width", 300),          // Commands page: the saved and recent list, in dp, dragged
+    RUN_RESULTS_PCT("run_results_pct", 50),                // Commands and Scripts: the device rows' share of rows + output, dragged
     SIDEBAR_WIDTH("sidebar_width", 216),                    // desktop sidebar, in dp; under 150 it is the icon rail
     DEVICES_ICON_SIZE("devices_icon_size", 0),              // Devices icon view: glyph height in dp from the status bar slider; 0 = Fit, sized to show every device
     SHARE_PORT("share_port", 8765),                         // desktop: Share Devices' port — the Swing app's default

@@ -405,6 +405,8 @@ private fun wirelessRows(
     val remembered = recent
         .filter { it.serial !in liveSerials }
         .sortedByDescending { it.lastSeenMs }
+        // the table is keyed on serial, so a second row for one would crash it
+        .distinctBy { it.serial }
         .map {
             WirelessRow(
                 serial = it.serial,

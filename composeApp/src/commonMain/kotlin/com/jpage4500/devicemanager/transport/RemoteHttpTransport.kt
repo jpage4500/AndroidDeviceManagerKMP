@@ -12,6 +12,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
+import kotlin.concurrent.*
 
 /**
  * devices reached through a running Device Manager instance, over its HTTP API.
@@ -86,6 +87,13 @@ class RemoteHttpTransport(
 
     override suspend fun probe(): Result<String> = info().map { it.serverName ?: label }
 
+    // the name `/api/info` last gave, which the poll in [devices] keeps current
+    @Volatile
+    private var infoName: String? = null
+
+    /** what the server calls itself, or its address until it has said. */
+    override val serverName: String get() = infoName ?: label
+
     /** everything a row shows is in `/api/devices` already — see [DeviceTransport.hasDeviceDetails]. */
     override val hasDeviceDetails: Boolean get() = true
 
@@ -105,7 +113,9 @@ class RemoteHttpTransport(
         while (currentCoroutineContext().isActive) {
             val refreshMs =
                 SettingsManager.getInt(AppPref.DETAILS_REFRESH_SECS).coerceAtLeast(5) * 1000L
-            val count = info().getOrNull()?.deviceCount ?: -1
+            val info = info().getOrNull()
+            info?.serverName?.takeIf { it.isNotBlank() }?.let { infoName = it }
+            val count = info?.deviceCount ?: -1
             val now = DateUtils.nowMs()
             if (count != knownCount || now - lastFetchMs >= refreshMs) {
                 val devices = fetchDevices().getOrElse { emptyList() }
@@ -131,6 +141,9 @@ class RemoteHttpTransport(
      * own `{isSuccess, resultList}` rather than the command's raw output, and this interface's
      * contract is what the command printed, so [parseShellResult] joins the lines back up.
      */
+    // a Swing server splits the command on spaces, so a second line would be glued to the last word
+    override val supportsMultilineShell: Boolean get() = false
+
     override suspend fun exec(serial: String, command: String): Result<String> = runCatching {
         val body = buildJsonObject {
             put("serial", serial)

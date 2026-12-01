@@ -26,9 +26,17 @@ private val log = LoggerConfig.createLogger("MainKt")
  * More than one window is the point of this entry point: [WindowManager] holds the list and this
  * draws one real OS window per entry, so a device torn off into its own mirror window is a state
  * change rather than a special case. Ported from FileExplorerKMP.
+ *
+ * `--server`, or a machine with no display, runs Share Devices with no window at all instead — see
+ * [runHeadless].
  */
-fun main() {
-    initApp()
+fun main(args: Array<String>) {
+    val headless = isHeadlessLaunch(args)
+    initApp(headless)
+    if (headless) {
+        runHeadless(args)
+        return
+    }
 
     if (isMac()) {
         // the app name in the macOS menu bar — without this it reads "MainKt"

@@ -29,6 +29,8 @@ enum class DeviceColumn(
     IMEI("IMEI", 110),
     FREE("Free", 70),
     BOOTED("Booted", 90, hideByDefault = true),
+    // which Device Manager server a device is read through; blank for this machine's own
+    SERVER("Server", 110, hideByDefault = true),
     ;
 
     override val id: String get() = name
@@ -48,6 +50,7 @@ enum class DeviceColumn(
         IMEI -> device.customProperty(Device.CUST_PROP_IMEI) ?: device.imei
         FREE -> Utils.bytesToDisplayString(device.freeSpace)
         BOOTED -> device.bootTimeMs?.let { DateUtils.formatDate(DateUtils.timeToDate(it), "MM/dd h:mm a") }
+        SERVER -> device.serverName
     }
 
     /**

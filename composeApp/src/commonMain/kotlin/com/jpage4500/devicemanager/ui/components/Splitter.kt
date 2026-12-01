@@ -24,6 +24,8 @@ fun VerticalSplitter(
     modifier: Modifier = Modifier,
     min: Dp = Dimens.splitterMin,
     max: Dp = Dimens.splitterMax,
+    /** the drag ended — the moment to persist [width], rather than every frame. */
+    onDragStopped: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     Box(
@@ -36,6 +38,7 @@ fun VerticalSplitter(
                 state = rememberDraggableState { delta ->
                     onWidthChange((width + with(density) { delta.toDp() }).coerceIn(min, max))
                 },
+                onDragStopped = { onDragStopped() },
             ),
         contentAlignment = Alignment.Center,
     ) {

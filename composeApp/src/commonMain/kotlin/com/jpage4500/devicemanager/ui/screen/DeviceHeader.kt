@@ -67,8 +67,11 @@ enum class DeviceChip(val label: StringResource, val alert: Boolean = false) : D
             !device.powerStatus.isCharging
         LOW_BATTERY -> device.isOnline && (device.batteryLevel ?: 100) <= LOW_BATTERY_PERCENT
         LOW_STORAGE -> device.isOnline && (device.storageUsedPercent ?: 0) >= LOW_STORAGE_PERCENT
-        // listed as online, but the refresh has stopped getting answers from it
-        STALE -> device.isOnline && (device.lastUpdateMs ?: Long.MAX_VALUE) < staleBeforeMs
+        // listed as online, but the refresh has stopped getting answers from it. Not a server's
+        // device: its time is when *that* machine last read it, on its own schedule and clock — a
+        // Swing server reads details hourly, which this would call stale three minutes later
+        STALE -> device.isOnline && device.serverName == null &&
+            (device.lastUpdateMs ?: Long.MAX_VALUE) < staleBeforeMs
     }
 }
 

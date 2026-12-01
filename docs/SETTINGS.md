@@ -74,7 +74,7 @@ checks in the morning. A newer release shows a toast with **Open**.
 |---|---|---|---|
 | Full refresh (mins) | `FULL_REFRESH_MINS` | 60, 0–600, 0 = never | `PREF_REFRESH_TIME_MINS`, 60 (5–600) |
 | Refresh battery/disk (secs) | `DETAILS_REFRESH_SECS` | 60 | — |
-| TABLE › Columns *(desktop)* | `HIDDEN_COLUMNS` | `DeviceColumn.defaultHidden` | Manage Columns |
+| TABLE › Columns *(desktop)* | `HIDDEN_COLUMNS` | `DeviceColumn.defaultHidden` (Booted, Server); one of those shown is saved as `-ID`, so a newly added one starts hidden | Manage Columns |
 | TABLE › Add a custom column *(desktop)* | `CUSTOM_COLUMNS` | none | `PREF_CUSTOM_APPS` |
 | TABLE › Reset table layout *(desktop)* | `COLUMN_ORDER`, `COLUMN_WIDTHS`, `HIDDEN_COLUMNS` | — | Manage Columns' reset |
 | TABLE › Compact device rows | `DEVICES_COMPACT` | false | — |

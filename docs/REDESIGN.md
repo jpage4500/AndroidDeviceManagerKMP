@@ -119,7 +119,9 @@ would shrink under 120 dp, and none show while tabs are in "N more".
   Record, Logs, Install, Type text, Terminal, Run script, Clear. Logs and Run script take the
   selection to their page.
 - Name column carries a status dot: online, offline, unauthorized ("accept the prompt on the
-  device" in place of the model).
+  device" in place of the model). A device read through a Device Manager server has a server icon
+  in the dot's colour instead, and its tile has the same icon in place of the lit earpiece; the
+  name's tooltip says which server. The Server column (hidden by default) names it, and sorts by it.
 - A Details toggle beside List / Icons opens a 300 dp details panel: screen preview (click to
   mirror), every property the device reports (a click copies one), storage, Restart and
   Disconnect. It replaces the Device Details window. Its actions are the selection bar's.
@@ -286,7 +288,9 @@ Types on (Pixel 9 ×) (S21 ×) +                 ┌ Saved ───────
   joined every device's output into one message.
 - The exit code is real: the command is followed by `echo` of `$?` on a line of its own, since
   neither `exec:` nor a remote server's `/api/execute` returns one. A command that ends the shell
-  itself (`exit 3`) has no code and counts as done.
+  itself (`exit 3`) has no code and counts as done. A transport whose `supportsMultilineShell` is
+  false gets the command alone and shows no code: a Swing server's `/api/execute` splits the text on
+  spaces, so the `echo` line would be glued onto the command's last word (`dumpsys battery\necho`).
 - Only the last run is kept, in memory. Saved commands also stay on a device row's menu.
 
 ---

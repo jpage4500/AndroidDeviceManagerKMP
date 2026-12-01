@@ -469,15 +469,18 @@ private fun PhoneGlyph(device: Device, ident: TileIdent?, height: Dp, busy: Bool
                 style = Stroke(width = Dimens.hairline.toPx()),
             )
             // the earpiece, lit in the device's state colour — thicker than the frame so the colour
-            // reads at a glance across a grid of them
-            val slot = size.width * 0.26f
-            drawLine(
-                stateColor,
-                start = Offset((size.width - slot) / 2f, top / 2f + line / 4f),
-                end = Offset((size.width + slot) / 2f, top / 2f + line / 4f),
-                strokeWidth = line * 1.8f,
-                cap = StrokeCap.Round,
-            )
+            // reads at a glance across a grid of them. A server's device has the server icon there
+            // instead, drawn over the frame below
+            if (device.serverName == null) {
+                val slot = size.width * 0.26f
+                drawLine(
+                    stateColor,
+                    start = Offset((size.width - slot) / 2f, top / 2f + line / 4f),
+                    end = Offset((size.width + slot) / 2f, top / 2f + line / 4f),
+                    strokeWidth = line * 1.8f,
+                    cap = StrokeCap.Round,
+                )
+            }
             drawRoundRect(
                 frame,
                 topLeft = Offset(line / 2f, line / 2f),
@@ -527,6 +530,18 @@ private fun PhoneGlyph(device: Device, ident: TileIdent?, height: Dp, busy: Bool
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+        }
+
+        // the earpiece of a server's device: the server icon in the state colour, centred in the
+        // top bezel (9% of the height) where the slot would be
+        device.serverName?.let { server ->
+            AppIcon(
+                res = Res.drawable.server,
+                size = height * 0.07f,
+                tint = stateColor,
+                contentDescription = server,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = height * 0.01f),
+            )
         }
     }
 }

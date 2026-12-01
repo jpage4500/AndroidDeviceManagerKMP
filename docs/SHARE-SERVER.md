@@ -33,6 +33,56 @@ this machine reached through another server.
 what it doesn't know, so one list serves both. The client now also reads the Swing names, so this
 app's phone lists folders correctly on a **Swing** server too, which it didn't before.
 
+## Headless
+
+The Swing app's `--server` mode, same arguments — for a Linux box under a desk of USB hubs:
+
+```
+java -jar adm-all.jar --server --port 8765 --token "my-secret-token"
+```
+
+- No window, no tray: `main()` hands off to `runHeadless` in `HeadlessServer.kt` before Compose
+  starts. A machine with no display (`GraphicsEnvironment.isHeadless()`, Linux over ssh) goes there
+  without `--server`.
+- `--port` and `--token` are optional and saved on a successful start, as the dialog saves them;
+  without them it uses the saved ones, and a token is generated if none was ever set.
+- The log prints the name, token, port and one `adm://` string per network — on stdout and in the
+  log file.
+- It skips the background update check and `autoStart`, so a saved port never wins over `--port`.
+- `--log-level verbose|debug|info|warn|error` sets the log file's level for that run, over the
+  debug-mode setting. Not saved — the service passes it again every start.
+
+### On a Linux server: `scripts/run-headless.sh`
+
+The Swing app's script, pointed at this repo: it downloads `adm-all.jar` from the Latest release
+(`build-desktop.sh` uploads it beside jDeploy's installers) and runs it with `--server`.
+
+```
+curl -fsSL https://raw.githubusercontent.com/jpage4500/AndroidDeviceManagerKMP/main/scripts/run-headless.sh \
+    | bash -s -- --port 8765 --install-service
+```
+
+- `--install-service` installs a systemd service that starts at boot, and a nightly timer that
+  restarts it when a newer release is out. `--uninstall-service` removes both; `--logs` follows the
+  journal, or `~/.android-device-manager/logs/device-manager.log` when it isn't a service.
+- The service name (`android-device-manager`) and install folder (`~/android-device-manager`) are
+  the Swing script's, so running this on a Swing headless box replaces that server in place. The
+  token doesn't carry over — the Swing app keeps its settings elsewhere — so pass the old one with
+  `--token` to keep its clients connected.
+- Needs Java 17+ and `adb` on `PATH`.
+- `--local` runs the jar already in the install folder and never touches GitHub; a service
+  installed with it carries it and gets no update timer.
+
+### Trying a dev build: `scripts/deploy-headless.sh`
+
+Builds `adm-all.jar` and copies it with `run-headless.sh` to `jpage@192.168.0.160:~/device-manager/`
+(override with `user@host [dir]`, or `ADM_DEPLOY_HOST` / `ADM_DEPLOY_DIR`). It deletes the folder's
+`.version`, so a later run without `--local` downloads the release rather than taking this jar for
+it. `--run` starts it over ssh; otherwise run `~/device-manager/run-headless.sh --local` there.
+`--skip-build` copies the jar already built. Files go up to a staging folder and are moved over the
+live ones, since rewriting the jar under a running JVM crashes it; when the `android-device-manager`
+service is active it then restarts it (asking for sudo), which is how a service install is updated.
+
 ## Where the code is
 
 | File | Source set | What |
@@ -45,6 +95,7 @@ app's phone lists folders correctly on a **Swing** server too, which it didn't b
 | `server/ShareLogStream.kt` | desktopMain | `/ws/logs` |
 | `server/ShareScreenStream.kt` | desktopMain | `/ws/screen`, frame encoding (ImageIO), and the stay-awake hold |
 | `util/ShareHost.desktop.kt` | desktopMain | The listener's lifecycle, and the network list with its Wi-Fi/VPN labels |
+| `HeadlessServer.kt` | desktopMain | `--server`: the server with no window, and the connection info it logs |
 
 Everything answers from **`DeviceManager`**: the device list the table shows, `exec`, `logcat`,
 `screenshot`, `listFiles`. So nothing about a shared device is fetched twice, and a remote client's
