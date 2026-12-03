@@ -902,7 +902,8 @@ private class LogSearch(val column: LogColumn?, val needle: String) {
  * the plain line under the table: how many of the tab's lines are showing and how many filters are
  * doing that — then, on the right, whether lines are being kept while paused or not arriving at all,
  * and the two switches that are flipped while reading: the message panel and Auto-scroll. The device
- * is the open tab's name already, so it isn't said again here.
+ * is the open tab's name already, so it isn't said again here. A toast shows in the middle, over
+ * the rest.
  */
 @Composable
 private fun LogsStatusBar(
@@ -928,36 +929,41 @@ private fun LogsStatusBar(
         if (filtersOn == 1) add(stringResource(Res.string.logs_status_filter))
         if (filtersOn > 1) add(stringResource(Res.string.logs_status_filters, filtersOn))
     }
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
             .height(Dimens.statusBarHeight + Dimens.gap)
             .padding(horizontal = Dimens.pageGutter),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.gapLarge),
+        contentAlignment = Alignment.Center,
     ) {
-        // a toast takes the count's place while it's up
-        StatusToastSlot(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.gapLarge),
+        ) {
             Text(
                 text = parts.joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,
                 color = Colors.secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            val state = when {
+                !running -> stringResource(Res.string.tab_stopped)
+                paused -> stringResource(Res.string.logs_status_paused)
+                else -> null
+            }
+            if (state != null) {
+                Text(state, style = MaterialTheme.typography.labelSmall, color = Colors.secondaryText, maxLines = 1)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppSwitch(showTooltip, stringResource(Res.string.logs_tooltip), onTooltip)
+                AppSwitch(autoScroll, stringResource(Res.string.logs_auto_scroll), onAutoScroll)
+            }
         }
-        val state = when {
-            !running -> stringResource(Res.string.tab_stopped)
-            paused -> stringResource(Res.string.logs_status_paused)
-            else -> null
-        }
-        if (state != null) {
-            Text(state, style = MaterialTheme.typography.labelSmall, color = Colors.secondaryText, maxLines = 1)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppSwitch(showTooltip, stringResource(Res.string.logs_tooltip), onTooltip)
-            AppSwitch(autoScroll, stringResource(Res.string.logs_auto_scroll), onAutoScroll)
-        }
+        // a toast sits mid-bar, laid over the count and switches rather than pushing them aside
+        StatusToastSlot {}
     }
 }
 

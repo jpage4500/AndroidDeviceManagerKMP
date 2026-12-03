@@ -476,8 +476,11 @@ the log window can't tell apart:
 - **The adb routes go back at most 10 minutes.** Without `-T` logcat replays its whole ring buffer,
   which on a Galaxy S21 reached most of a day back. `logcatArgs` starts at 10 minutes ago, or at
   the last line already held when a stopped log is resumed if that is later — the Swing app's
-  `clampLogStartTime`. The time is this computer's clock, so a device in another time zone is off by
-  the difference. `/ws/logs` takes no start time; the server applies its own limit.
+  `clampLogStartTime`. logcat reads the time on the **device's** clock, so it is written in the
+  device's `persist.sys.timezone` (`Device.timezone`, fetched on connect) and in this computer's zone
+  only until that is known. A headless server on UTC writing it in its own zone asked EST devices for
+  lines 5 hours in the future, and its clients got no history at all. `/ws/logs` takes no start
+  time; the server applies the same rule.
 - **Every batch is gzipped, always.** The plain JSON `logs` message the server's own client can also
   parse is dead code on the server side, so only the binary path is implemented. `util/gunzip` is
   what reads it: `GZIPInputStream` on desktop and android, zlib on iOS.

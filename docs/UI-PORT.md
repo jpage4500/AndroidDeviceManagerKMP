@@ -378,7 +378,8 @@ in `#4A505C`, a chevron for the sort, short separators in the header only, and f
 `material-icons-extended` (about 37MB, which EngageAdminKMP trims by hand), its cache here holds no iOS
 artifact, and it would trade away `DataTable`'s keyboard, type-ahead, column drag, tooltips and the
 log's scroll anchoring. The device-state colours are the Swing app's (`#188600` online, `#808080`
-offline, `#FB6D08` busy, `#FBF708` not-ready).
+offline, `#FB6D08` busy, `#FBF708` not-ready). Busy covers a device in use as well as one running a
+command: mirrored, or with its log streaming.
 
 That last one is unreadable as a thin bar on white, so the battery gauge's amber band uses `busy`
 rather than `unauthorized`.
@@ -629,7 +630,8 @@ trick dorkbox's Swing tray plays, so nothing native is given up that the Swing a
 - **Dialog, not window** — an ownerless dialog gets no taskbar button on Windows.
 - **Rows** — this computer's devices, then each connected server's under a "Server: name" heading
   (inline, where Swing used a submenu), each sorted by name and scrolling past the screen's height.
-  A row is the status icon, name and Mirror / Browse / Logs / Screenshot; a click elsewhere on it
+  A row is the device's mark (the device list's `DeviceStateMark` — dot or server icon, orange while
+  in use), name and Mirror / Browse / Logs / Screenshot; a click elsewhere on it
   shows the Devices page. A device that isn't ready is drawn disabled. Browse, Logs and Open bring
   the device list forward through `WindowManager.bringToFront`, which the window answers on its
   `raise` flow — the tray belongs to no window and can't raise one itself.
@@ -694,7 +696,8 @@ Two buttons under it open windows of their own (`ConnectDialogs.kt`). **Pair wit
 it, and pairing closes it with a toast. **Connect Remote Server** is `RemoteServerDialog`: the saved
 Device Manager servers, the tick attaching or detaching each (several at once), with Add Server,
 Paste Connection, Edit and Remove. Adding connects first, so a bad token says so in the form rather
-than leaving a dead row. No colour column and no name field: `SavedServer` has no colour, and the
+than leaving a dead row. Status is Connected, Connecting…, Disconnected, or Not responding for a
+ticked server whose last `/api/info` poll failed. No colour column and no name field: `SavedServer` has no colour, and the
 name is whatever `/api/info` says.
 
 **Logs** (`LogsScreen`) — two rows of controls over the table. The first: search and the filter box
@@ -900,16 +903,16 @@ special case — it isn't a prefix test but "D and everything more serious".
 reason that component is generic. Directories always sort before files whichever column is sorted;
 no file manager does it any other way. Under the tab, a card joined to it (`Modifier.joinedCard`:
 outlined down the sides and round the bottom, never across the top, which is the tab strip's rule)
-holds two rows. First: Up, the path as clickable crumbs (the empty end of the bar types a path),
-copy path, filter this folder, a Hidden files switch (`AppPref.FILES_SHOW_HIDDEN`), a Folder sizes switch
-(`AppPref.FILES_FOLDER_SIZES`), a bookmark toggle
-for the open folder, refresh, New Folder, Upload…. Second, the selection bar: "N selected · size", then
+holds two rows. First: filter this folder, a Hidden files switch (`AppPref.FILES_SHOW_HIDDEN`), a
+Folder sizes switch (`AppPref.FILES_FOLDER_SIZES`), then refresh, New Folder, Upload…. Second, the selection bar: "N selected · size", then
 Download (a folder comes down whole, as a folder of the same name), Install (every APK
 in the selection, one after another), Rename (one item), Copy Path, Delete in red; with nothing
 selected, a hint that files dragged in upload here. Under the card, two cards side by side:
 **Places** — Internal storage, Download, Camera, Screenshots, Pictures, App data — with the deepest one the open folder is inside marked, then **Bookmarks** (`FileBookmarks`,
 `AppPref.FILES_BOOKMARKS`: paths, shared by every device; right-click one to remove it), and the
-device's storage bar under them; and the table — its columns always span the card, never scrolling sideways — with Modified as `Oct 27, 10:42 AM` (the year instead of the time for an
+device's storage bar under them; and the table, headed by the **path bar** as a file manager's is —
+Up, the path as clickable crumbs, a pencil, then Copy Path and a bookmark toggle for the open
+folder — and then its columns, which always span the card, never scrolling sideways — with Modified as `Oct 27, 10:42 AM` (the year instead of the time for an always span the card, never scrolling sideways — with Modified as `Oct 27, 10:42 AM` (the year instead of the time for an
 older file), folders semibold, dot-files grey, and a folder the shell can't list
 (`FileBrowser.listable`: its mode bits against the shell's `id -u`/`id -G`, asked once with the first
 probe; needs `stat_v2` for the owner) grey with the read-only folder icon. A plain status line under both counts the items and
@@ -917,6 +920,17 @@ the selection, then names the device. Dragging files over the table covers it wi
 overlay naming the folder and the device. Dropped files go into the folder on screen — an APK too; Install is a button once it's there, and copies it to `/data/local/tmp` first,
 since `pm` can't read shared storage on recent Android. Rename is `mv` and New Folder `mkdir -p`,
 both through `DeviceManager.runCommand`.
+
+**Typing a path**: the pencil, a click past the last crumb, **⌘L** or **⇧⌘G** (Ctrl on Windows and
+Linux) swap the crumbs for a field holding the whole path, selected (`PathEdit`). The folders in
+the part before the last `/` are listed under it as it's typed — one `FileBrowser.folders` call (a
+sync LIST, symlinks counted, since `/sdcard` is one) per parent, kept until the field closes, so
+the list only costs a round trip when a `/` is typed. Ten at most, filtered by what's typed after
+the `/`; dot-folders only with Hidden files on or once a `.` is typed. ↑↓ pick one, Tab completes
+it (and never moves focus, which would close the field), ↵ opens the pick or what's typed, and
+Escape or a click elsewhere gives up. A path without a leading `/` is taken from the root. The
+list is drawn over the table inside the card rather than in a `Popup`: a popup would take the
+keyboard from the field, and losing focus is what closes it.
 
 **Folder sizes** runs `du -sk` on each folder in the open one, one at a time on the listing's own
 job, so sizes fill in as they come and opening another folder stops it — one `du` of the whole

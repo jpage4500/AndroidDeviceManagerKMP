@@ -151,10 +151,20 @@ class AdbSync internal constructor(
         AdbOutcome.Err(AdbError.DISCONNECTED, e.message ?: "the transfer stopped")
     }
 
-    /** the whole of [path] in memory — for a screenshot or anything else small and known. */
-    suspend fun pullBytes(path: String): AdbOutcome<ByteArray> {
+    /**
+     * the whole of [path] in memory — for a screenshot or anything else small and known.
+     *
+     * @param onProgress the bytes received so far, after every chunk
+     */
+    suspend fun pullBytes(path: String, onProgress: (Long) -> Unit = {}): AdbOutcome<ByteArray> {
         val chunks = mutableListOf<ByteArray>()
-        return when (val outcome = pull(path) { buffer, length -> chunks += buffer.copyOf(length) }) {
+        var received = 0L
+        val outcome = pull(path) { buffer, length ->
+            chunks += buffer.copyOf(length)
+            received += length
+            onProgress(received)
+        }
+        return when (outcome) {
             is AdbOutcome.Err -> outcome
             is AdbOutcome.Ok -> AdbOutcome.Ok(joinChunks(chunks))
         }

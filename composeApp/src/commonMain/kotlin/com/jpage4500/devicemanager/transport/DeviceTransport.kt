@@ -101,8 +101,10 @@ interface DeviceTransport {
      * [since] is the last line's `MM-dd HH:mm:ss.SSS` when a stopped log is started again, so it
      * carries on from there. Either way an adb route goes back no more than 10 minutes — see
      * [logcatArgs]. A Device Manager server takes no start time and applies its own limit.
+     *
+     * [zone] is the device's `persist.sys.timezone`: `logcat -T` takes a time on the device's clock.
      */
-    fun logcat(serial: String, since: String? = null): Flow<LogBatch> = emptyFlow()
+    fun logcat(serial: String, since: String? = null, zone: String? = null): Flow<LogBatch> = emptyFlow()
 
     /** whether [logcat] will produce anything — what a log window checks before it says "no logs". */
     val canStreamLogs: Boolean get() = false
@@ -157,8 +159,12 @@ interface DeviceTransport {
      * whole rather than streamed on purpose: the explorer downloads to the app's own folder and
      * nothing else pulls a file yet, so a `ByteArray` is enough and a channel would be ceremony.
      * Revisit when something needs to pull a video.
+     *
+     * @param onProgress the bytes received so far, as they arrive — the caller knows the file's size
+     *   from its listing, so this carries no total. called off the UI thread; a route that can't
+     *   tell may never call it
      */
-    suspend fun pullFile(serial: String, path: String): Result<ByteArray> =
+    suspend fun pullFile(serial: String, path: String, onProgress: (Long) -> Unit = {}): Result<ByteArray> =
         Result.failure(UnsupportedOperationException("$label can't download a file"))
 
     /** put a file onto the device. [mode] is the POSIX permission bits it lands with. */

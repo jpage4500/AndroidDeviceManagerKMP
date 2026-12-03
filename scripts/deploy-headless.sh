@@ -5,15 +5,15 @@
 #
 # Usage: deploy-headless.sh [--skip-build] [--run] [user@host] [dir]
 #   user@host     where to copy to (default: $ADM_DEPLOY_HOST, else jpage@192.168.0.160)
-#   dir           folder on that host (default: $ADM_DEPLOY_DIR, else device-manager in its home)
+#   dir           folder on that host (default: $ADM_DEPLOY_DIR, else android-device-manager in its home)
 #   --skip-build  copy the jar already built
 #   --run         then start it over ssh in the foreground (ctrl-c stops it); ignored
 #                 when the service is running, which is restarted instead
 #
 # On the host, run it with the jar as copied — --local keeps run-headless.sh from swapping it for
 # the GitHub release:
-#   ~/device-manager/run-headless.sh --local
-#   ~/device-manager/run-headless.sh --local --install-service
+#   ~/android-device-manager/run-headless.sh --local
+#   ~/android-device-manager/run-headless.sh --local --install-service
 #######################################################################################################################################
 
 set -e
@@ -22,7 +22,7 @@ cd "$(dirname "$0")/.."
 source scripts/lib/common.sh
 
 HOST="${ADM_DEPLOY_HOST:-jpage@192.168.0.160}"
-DIR="${ADM_DEPLOY_DIR:-device-manager}"
+DIR="${ADM_DEPLOY_DIR:-android-device-manager}"
 BUILD=1
 RUN=0
 POSITIONAL=()
@@ -61,9 +61,20 @@ ssh "$HOST" "chmod 755 $STAGE/run-headless.sh && mv -f $STAGE/* $DIR/ && rmdir $
 echo "✅ deployed in ${SECONDS}s"
 
 # a service keeps running the old jar until it restarts. -t so sudo can ask for a password
-if ssh "$HOST" "systemctl is-active --quiet $SERVICE" 2>/dev/null; then
-    echo "restarting the $SERVICE service..."
-    ssh -t "$HOST" "sudo systemctl restart $SERVICE"
+UNIT=$(ssh "$HOST" "systemctl cat $SERVICE 2>/dev/null | grep '^ExecStart='" || true)
+if [ -n "$UNIT" ]; then
+    ABS_DIR=$(ssh "$HOST" "cd $DIR && pwd")
+    if [[ "$UNIT" == *"\"$ABS_DIR/run-headless.sh\""* && "$UNIT" == *" --local"* ]]; then
+        echo "restarting the $SERVICE service..."
+        ssh -t "$HOST" "sudo systemctl restart $SERVICE"
+    else
+        # installed from a release, or from another folder: a plain restart would check GitHub and
+        # download the release over this jar. reinstalling with --local rewrites the unit to run this
+        # folder's jar as-is (port and token are saved settings, so they carry over) and restarts it
+        echo "the $SERVICE service doesn't run $DIR with --local - reinstalling it that way..."
+        echo "(to go back to releases: $DIR/run-headless.sh --install-service)"
+        ssh -t "$HOST" "$DIR/run-headless.sh --local --install-service"
+    fi
     echo "follow it with: ssh -t $HOST $DIR/run-headless.sh --logs"
     exit 0
 fi

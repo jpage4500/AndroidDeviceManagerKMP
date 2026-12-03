@@ -11,10 +11,12 @@ import com.jpage4500.devicemanager.util.*
  * see [LoggerConfig].
  *
  * [headless] stops after the services: nobody is there to see an update toast, and [runHeadless]
- * starts the server itself, on the port and token its arguments name.
+ * starts the server itself, on the port and token its arguments name. it also turns toasts off,
+ * before [LogManager.onAppStart] can raise one — see [ToastManager.headless].
  */
 fun initApp(headless: Boolean = false) {
     LoggerConfig.initialize(DesktopLogWriter())
+    ToastManager.headless = headless
     installCrashHandler()
     // before the first composable, so nothing has started polling by the time the callbacks are
     // registered — see AppLifecycle

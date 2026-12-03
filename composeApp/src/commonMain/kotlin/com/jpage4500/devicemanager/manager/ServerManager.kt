@@ -36,6 +36,18 @@ object ServerManager {
         }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
+    /** the attached servers whose last poll went unanswered — see [RemoteHttpTransport.responding]. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val notRespondingKeys: StateFlow<Set<String>> = DeviceManager.connections
+        .flatMapLatest { attached ->
+            val remotes = attached.filterIsInstance<RemoteHttpTransport>()
+            if (remotes.isEmpty()) return@flatMapLatest flowOf(emptySet())
+            combine(remotes.map { transport ->
+                transport.responding.map { ok -> SavedServer.keyOf(transport.baseUrl).takeUnless { ok } }
+            }) { keys -> keys.filterNotNullTo(mutableSetOf()) }
+        }
+        .stateIn(scope, SharingStarted.Eagerly, emptySet())
+
     /**
      * start reading [server], alongside whatever else is attached.
      *

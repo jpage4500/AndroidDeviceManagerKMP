@@ -47,8 +47,8 @@ class AdbServerTransport(
         adbExec(server, serial, command).toResult()
 
     // the adb client knows nothing about process names — `ps` is the log window's job here
-    override fun logcat(serial: String, since: String?): Flow<LogBatch> =
-        adbLogcat(server, serial, since).map { LogBatch(it) }
+    override fun logcat(serial: String, since: String?, zone: String?): Flow<LogBatch> =
+        adbLogcat(server, serial, since, zone).map { LogBatch(it) }
 
     override val canStreamLogs: Boolean get() = true
 
@@ -85,8 +85,8 @@ class AdbServerTransport(
     override suspend fun listFiles(serial: String, path: String): Result<List<DeviceFile>> =
         withSync(server, serial) { it.list(path) }.toResult()
 
-    override suspend fun pullFile(serial: String, path: String): Result<ByteArray> =
-        withSync(server, serial) { it.pullBytes(path) }.toResult()
+    override suspend fun pullFile(serial: String, path: String, onProgress: (Long) -> Unit): Result<ByteArray> =
+        withSync(server, serial) { it.pullBytes(path, onProgress) }.toResult()
 
     override suspend fun pushFile(
         serial: String,

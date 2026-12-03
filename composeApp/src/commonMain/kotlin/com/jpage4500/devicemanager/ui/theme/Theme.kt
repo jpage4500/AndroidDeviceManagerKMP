@@ -221,7 +221,7 @@ object Dimens {
     val deviceRowHeight = 44.dp
     val stateDot = 8.dp
     // the state shown as a server icon instead of the dot, for a device read through a server
-    val stateIcon = 14.dp
+    val stateIcon = 16.dp
     // the Devices icon view: a tile is the phone frame with everything inside it, and never
     // narrower than a name needs however small the frame is dragged
     val deviceTileMinWidth = 72.dp
@@ -257,10 +257,16 @@ object Dimens {
     val switchWidth = 28.dp
     val switchHeight = 16.dp
     val switchThumb = 12.dp
-    // Files: the places list down the left, and the folder filter beside the path
+    // Files: the places list down the left, and the folder filter in the toolbar under the tab
     val placesWidth = 190.dp
     val placeRowHeight = 30.dp
     val folderFilterWidth = 180.dp
+    // Files: the path bar over the table — a row a shade taller than its field, and borderless
+    // buttons the field's height, as a file manager's address bar has them
+    val pathBarHeight = 40.dp
+    val pathFieldHeight = 28.dp
+    // the folders listed under a path being typed: no wider than a long path needs
+    val pathSuggestionsWidth = 520.dp
     // Files › Storage: the used/free bar is the one thing on the view that has to be read at a glance
     val storageBarHeight = 22.dp
     val storageSwatch = 10.dp

@@ -48,7 +48,7 @@ fun DeviceScreen(
 ) {
     val devices by DeviceManager.devices.collectAsState()
     val selection by DeviceManager.selection.collectAsState()
-    val busy by DeviceManager.busy.collectAsState()
+    val busy = rememberBusy()
     val columns by DeviceTableState.visible.collectAsState()
     val widths by DeviceTableState.widths.collectAsState()
     val hidden by DeviceTableState.hidden.collectAsState()
@@ -444,35 +444,6 @@ private fun Device.subtitle(): String = when {
     needsAccepting -> stringResource(Res.string.state_unauthorized)
     !isOnline -> stringResource(Res.string.state_offline)
     else -> model ?: serial
-}
-
-/**
- * the device's state in front of its name: a dot for one on this machine, a server icon in the same
- * colour for one read through a Device Manager server. Both sit in the same square, so names line
- * up either way.
- */
-@Composable
-fun DeviceStateMark(device: Device, busy: Boolean, modifier: Modifier = Modifier) {
-    val color = device.stateColor(busy)
-    val server = device.serverName
-    Box(modifier.size(Dimens.stateIcon), contentAlignment = Alignment.Center) {
-        if (server != null) {
-            AppIcon(Res.drawable.server, size = Dimens.stateIcon, tint = color, contentDescription = server)
-        } else {
-            Box(Modifier.size(Dimens.stateDot).clip(CircleShape).background(color))
-        }
-    }
-}
-
-/** the device's state as a colour: busy and not-ready both outrank the connection state. */
-@Composable
-fun Device.stateColor(busy: Boolean): Color = when {
-    busy -> Colors.busy
-    isOnline && !isBooted -> Colors.unauthorized
-    state == DeviceState.DEVICE -> Colors.online
-    state == DeviceState.UNAUTHORIZED || state == DeviceState.AUTHORIZING -> Colors.unauthorized
-    state == DeviceState.OFFLINE || state == DeviceState.DETACHED -> Colors.offline
-    else -> Colors.error
 }
 
 /**

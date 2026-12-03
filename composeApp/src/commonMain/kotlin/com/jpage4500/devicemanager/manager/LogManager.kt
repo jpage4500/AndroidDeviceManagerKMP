@@ -8,7 +8,6 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.coroutines.*
-import org.jetbrains.compose.resources.getString
 
 private val log = LoggerConfig.createLogger("LogManager")
 
@@ -47,7 +46,7 @@ object LogManager {
         scope.launch {
             if (LOGGING_URL.isEmpty() || LOGGING_API.isEmpty()) {
                 log.w("uploadLogs: logging URL not set")
-                ToastManager.showToast(getString(Res.string.log_upload_not_configured), success = false)
+                ToastManager.showToast(Res.string.log_upload_not_configured, success = false)
                 listener?.invoke(Result.failure(Exception("logging not configured")))
                 return@launch
             }
@@ -194,9 +193,7 @@ object LogManager {
         // those bypassed AppLogWriter, so its cached log size no longer matches the file
         invalidateLogFileSize()
 
-        scope.launch {
-            ToastManager.showToast(getString(Res.string.reporting_crash), success = false)
-        }
+        ToastManager.showToast(Res.string.reporting_crash, success = false)
 
         uploadLogs(text = "CRASH") { result ->
             if (result.isSuccess) {

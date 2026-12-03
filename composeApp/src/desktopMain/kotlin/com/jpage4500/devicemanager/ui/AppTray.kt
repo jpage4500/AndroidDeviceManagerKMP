@@ -221,6 +221,7 @@ private fun TrayMenu(
     val servers by ServerManager.servers.collectAsState()
     val connectedKeys by ServerManager.connectedKeys.collectAsState()
     val menu = remember(onDismiss) { AppMenuScope(onDismiss) }
+    val busy = rememberBusy()
 
     // this computer's devices first, then each connected server's under its name, as the Swing app
     // lists them — each group by name
@@ -250,13 +251,13 @@ private fun TrayMenu(
 
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             local.forEach { device ->
-                key(device.id) { TrayDeviceRow(device, scope, onDismiss) }
+                key(device.id) { TrayDeviceRow(device, device.id in busy, scope, onDismiss) }
             }
             connected.forEach { server ->
                 key(server.key) {
                     menu.Header(stringResource(Res.string.tray_server, server.displayName))
                     byConnection[server.connectionId].orEmpty().sortedWith(byName).forEach { device ->
-                        key(device.id) { TrayDeviceRow(device, scope, onDismiss) }
+                        key(device.id) { TrayDeviceRow(device, device.id in busy, scope, onDismiss) }
                     }
                 }
             }
@@ -271,14 +272,17 @@ private fun TrayMenu(
 }
 
 /**
- * one device: its status icon and name, then Mirror, Browse, Logs and Screenshot.
+ * one device: its mark and name, then Mirror, Browse, Logs and Screenshot.
+ *
+ * The mark is the device list's — a dot, or the server icon for a server's device, orange while
+ * it's [busy] — so a device reads the same here as in the window.
  *
  * A menu row with buttons on the end, as `TrayUiFactory` drew it in the Swing app. The row
  * highlights as a menu item does and a click on it away from the buttons opens the device list; a
  * device that isn't ready can't be acted on, so its row is drawn disabled.
  */
 @Composable
-private fun TrayDeviceRow(device: Device, scope: CoroutineScope, onDismiss: () -> Unit) {
+private fun TrayDeviceRow(device: Device, busy: Boolean, scope: CoroutineScope, onDismiss: () -> Unit) {
     val enabled = device.isReady
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -306,11 +310,8 @@ private fun TrayDeviceRow(device: Device, scope: CoroutineScope, onDismiss: () -
             .padding(start = Dimens.menuTextPadding, end = Dimens.menuItemInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(
-            res = if (device.isWireless) Res.drawable.device_remote else Res.drawable.android,
-            // the status colour even on the highlight: it's what says the device is there
-            tint = stateColor(device.state),
-        )
+        // the state colour even on the highlight: it's what says the device is there
+        DeviceStateMark(device, busy)
         Spacer(Modifier.width(Dimens.menuIconSpacing))
         Text(
             text = device.displayName,

@@ -29,6 +29,7 @@ UNIT_DIR="/etc/systemd/system"
 PORT=""
 TOKEN=""
 LOG_LEVEL=""
+TIME_ZONE=""
 APP_ARGS=()
 
 usage() {
@@ -43,6 +44,8 @@ Usage: $SELF [options] [-- extra app args]
       --local          run the jar already in the install folder, never touching GitHub
                        (a dev build copied in by deploy-headless.sh)
       --log-level LVL  log file detail: verbose, debug, info (default), warn, error
+      --tz ZONE        time zone for the server alone, e.g. America/New_York - its log
+                       times read in ZONE without changing the machine's (default: the system's)
   -f, --force          re-download even if that version is already installed
       --download-only  install the jar but don't start it
       --check-update   exit 0 if a newer release than the installed one is out, else 1
@@ -64,6 +67,7 @@ while [ $# -gt 0 ]; do
         --tag)           TAG="${2:?--tag needs a tag}"; shift 2 ;;
         --local)         LOCAL=1; shift ;;
         --log-level)     LOG_LEVEL="${2:?--log-level needs a level}"; shift 2 ;;
+        --tz)            TIME_ZONE="${2:?--tz needs a zone, e.g. America/New_York}"; shift 2 ;;
         -f|--force)      FORCE=1; shift ;;
         --download-only) DOWNLOAD_ONLY=1; shift ;;
         --check-update)  CHECK_UPDATE=1; shift ;;
@@ -77,6 +81,12 @@ while [ $# -gt 0 ]; do
 done
 
 PINNED_TAG="$TAG"
+
+# a typo'd zone isn't an error to java - it silently runs on UTC - so catch it here
+if [ -n "$TIME_ZONE" ] && [ -d /usr/share/zoneinfo ] && [ ! -f "/usr/share/zoneinfo/$TIME_ZONE" ]; then
+    echo "--tz: unknown time zone '$TIME_ZONE' (see timedatectl list-timezones)" >&2
+    exit 2
+fi
 
 if [ "$SHOW_LOGS" -eq 1 ]; then
     if [ -f "$UNIT_DIR/$SERVICE.service" ] && command -v journalctl >/dev/null; then
@@ -240,6 +250,7 @@ if [ "$INSTALL_SERVICE" -eq 1 ]; then
     RUN_ARGS=""
     [ -n "$PINNED_TAG" ] && RUN_ARGS=" --tag $(unit_quote "$PINNED_TAG" exec)"
     [ "$LOCAL" -eq 1 ] && RUN_ARGS="$RUN_ARGS --local"
+    [ -n "$TIME_ZONE" ] && RUN_ARGS="$RUN_ARGS --tz $(unit_quote "$TIME_ZONE" exec)"
     RUN_ARGS="$RUN_ARGS --"
     for a in "${APP_ARGS[@]+"${APP_ARGS[@]}"}"; do RUN_ARGS="$RUN_ARGS $(unit_quote "$a" exec)"; done
     SVC_USER=$(id -un)
@@ -309,5 +320,9 @@ EOF
     exit 0
 fi
 
+# a property rather than TZ in the environment: the JVM reads that one the same way everywhere
+JAVA_OPTS=(-Djava.awt.headless=true)
+[ -n "$TIME_ZONE" ] && JAVA_OPTS+=("-Duser.timezone=$TIME_ZONE")
+
 echo "starting server (ctrl-c to stop)..."
-exec java -Djava.awt.headless=true -jar "$JAR" --server "${APP_ARGS[@]+"${APP_ARGS[@]}"}"
+exec java "${JAVA_OPTS[@]}" -jar "$JAR" --server "${APP_ARGS[@]+"${APP_ARGS[@]}"}"

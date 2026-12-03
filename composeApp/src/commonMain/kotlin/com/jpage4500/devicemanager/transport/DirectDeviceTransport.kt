@@ -146,7 +146,7 @@ class DirectDeviceTransport(
      * Batched on the same 100ms flush the adb-server route uses — a busy device prints thousands of
      * lines a second, and an emission each would be thousands of recompositions.
      */
-    override fun logcat(serial: String, since: String?): Flow<LogBatch> = channelFlow {
+    override fun logcat(serial: String, since: String?, zone: String?): Flow<LogBatch> = channelFlow {
         val live = when (val opened = open()) {
             is AdbOutcome.Err -> {
                 log.w("logcat: $serial: ${opened.message}")
@@ -154,7 +154,7 @@ class DirectDeviceTransport(
             }
             is AdbOutcome.Ok -> opened.value
         }
-        val args = logcatArgs(since)
+        val args = logcatArgs(since, zone)
         val stream = when (val opened = live.open("exec:logcat $args")) {
             is AdbOutcome.Err -> {
                 log.w("logcat: $serial: ${opened.message}")
@@ -228,8 +228,8 @@ class DirectDeviceTransport(
     override suspend fun listFiles(serial: String, path: String): Result<List<DeviceFile>> =
         withDeviceSync { it.list(path) }.toResult()
 
-    override suspend fun pullFile(serial: String, path: String): Result<ByteArray> =
-        withDeviceSync { it.pullBytes(path) }.toResult()
+    override suspend fun pullFile(serial: String, path: String, onProgress: (Long) -> Unit): Result<ByteArray> =
+        withDeviceSync { it.pullBytes(path, onProgress) }.toResult()
 
     override suspend fun pushFile(
         serial: String,

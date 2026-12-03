@@ -7,5 +7,8 @@ actual object ScrcpyHost {
     actual val supported: Boolean = false
     actual fun resolve(configured: String?): String? = null
     actual suspend fun version(path: String): String? = null
-    actual suspend fun launch(path: String, args: List<String>, server: AdbServer): String? = "not supported"
+    actual suspend fun launch(path: String, args: List<String>, server: AdbServer, onExit: () -> Unit): String? {
+        onExit()
+        return "not supported"
+    }
 }

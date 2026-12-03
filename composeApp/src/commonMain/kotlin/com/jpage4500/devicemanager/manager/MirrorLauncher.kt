@@ -48,7 +48,9 @@ object MirrorLauncher {
                 val name = DeviceManager.nameOf(deviceId)
                 val args = listOf("-s", Device.serialOf(deviceId), "--window-title", name) + flags()
                 log.d("launch: $name, $path ${args.joinToString(" ")}")
-                val error = ScrcpyHost.launch(path, args, server)
+                // orange for as long as its window is open, the same as a built-in mirror
+                DeviceActivity.begin(deviceId)
+                val error = ScrcpyHost.launch(path, args, server) { DeviceActivity.end(deviceId) }
                 if (error != null) ToastManager.showToast("$name: $error", success = false)
             }
         }

@@ -21,6 +21,7 @@
     <string name="tab_stopped">Not capturing</string>
     <string name="tab_online">Online</string>
     <string name="tab_offline">Offline</string>
+    <string name="tab_in_use">In use</string>
     <string name="logs_capture_from">Capture logs from</string>
     <string name="files_browse_on">Browse files on</string>
     <string name="picker_select_all">Select all</string>
@@ -369,7 +370,9 @@
     <string name="files_missing_msg">%1$s doesn't exist on %2$s.</string>
     <string name="files_denied">No permission</string>
     <string name="files_denied_msg">The shell on %2$s isn't allowed to list %1$s.</string>
-    <string name="files_go_to_title">Go to folder</string>
+    <string name="files_type_path">Type a path (⌘L)</string>
+    <string name="files_go">Go</string>
+    <string name="files_path_keys">↑↓ choose  ·  Tab complete  ·  ↵ open  ·  Esc cancel</string>
     <string name="files_new_folder">New Folder</string>
     <string name="files_open">Open</string>
     <string name="files_saved_to">Saved to %1$s</string>
@@ -396,7 +399,6 @@
     <string name="files_drop_here">into %1$s on %2$s</string>
     <string name="files_selected_size">%1$d selected · %2$s</string>
     <string name="files_count_selected">%1$d items · %2$d selected</string>
-    <string name="files_browsing_shell">%1$s · browsing as shell</string>
     <string name="files_folder_sizes">Folder sizes</string>
     <string name="files_sizing">Measuring folders: %1$d of %2$d</string>
     <string name="files_place_storage">Storage</string>

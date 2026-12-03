@@ -425,8 +425,8 @@ object DeviceManager {
     suspend fun listFiles(deviceId: String, path: String): Result<List<DeviceFile>> =
         on(deviceId) { transport, serial -> transport.listFiles(serial, path) }
 
-    suspend fun pullFile(deviceId: String, path: String): Result<ByteArray> =
-        on(deviceId) { transport, serial -> transport.pullFile(serial, path) }
+    suspend fun pullFile(deviceId: String, path: String, onProgress: (Long) -> Unit = {}): Result<ByteArray> =
+        on(deviceId) { transport, serial -> transport.pullFile(serial, path, onProgress) }
 
     suspend fun pushFile(deviceId: String, bytes: ByteArray, path: String): Result<Unit> =
         on(deviceId) { transport, serial -> transport.pushFile(serial, bytes, path) }
@@ -438,7 +438,7 @@ object DeviceManager {
      * that found its own way to an adb server would happily read the other one's `emulator-5554`.
      */
     fun logcat(deviceId: String, since: String? = null): Flow<LogBatch> =
-        connectionFor(deviceId)?.logcat(Device.serialOf(deviceId), since) ?: emptyFlow()
+        connectionFor(deviceId)?.logcat(Device.serialOf(deviceId), since, device(deviceId)?.timezone) ?: emptyFlow()
 
     /** whether [logcat] will produce anything for this device. */
     fun canStreamLogs(deviceId: String): Boolean = connectionFor(deviceId)?.canStreamLogs == true

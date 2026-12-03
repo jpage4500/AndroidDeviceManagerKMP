@@ -35,6 +35,11 @@ object HttpLog {
     // per-request id (put on the request, read back on the response) for req/resp correlation
     private val reqNumKey = AttributeKey<Int>("HttpLogReqNum")
 
+    // set by [quietLog] on a request that's left out of the log altogether
+    internal val quietKey = AttributeKey<Boolean>("HttpLogQuiet")
+
+    private fun Attributes.isQuiet(): Boolean = getOrNull(quietKey) == true
+
     // request/response bodies are truncated to this many chars in the log
     private const val LOG_BODY_SIZE = 5000
 
@@ -54,6 +59,7 @@ object HttpLog {
 
     /** assign + record this request's id, then log it. [content] is the rendered request body. */
     fun logRequest(request: HttpRequestBuilder, content: Any?) {
+        if (request.attributes.isQuiet()) return
         val n = nextNum()
         request.attributes.put(reqNumKey, n)
         log.d("($n) ${request.method.value} ${sanitizeUrl(request.url.buildString())}")
@@ -71,6 +77,7 @@ object HttpLog {
 
     /** log response metadata only (status/timing/size) — never reads the body. */
     fun logResponse(response: HttpResponse) {
+        if (response.call.attributes.isQuiet()) return
         val tag = tag(response.call.attributes.getOrNull(reqNumKey))
         val ms = response.responseTime.timestamp - response.requestTime.timestamp
         val size = response.contentLength()?.let { " ${Utils.bytesToDisplayString(it)}" } ?: ""
@@ -84,7 +91,7 @@ object HttpLog {
     fun logFailure(request: HttpRequestBuilder, cause: Throwable) {
         // a cancelled request isn't a failure and isn't logged at all: switching transports cancels
         // whatever the old one had in flight, and a line per cancellation buries what does matter
-        if (cause is CancellationException) return
+        if (cause is CancellationException || request.attributes.isQuiet()) return
         log.e("!! ${tag(request.attributes.getOrNull(reqNumKey))} FAILED ${sanitizeUrl(request.url.buildString())} : ${cause.message}")
     }
 
@@ -96,6 +103,7 @@ object HttpLog {
         if (!logBodies()) return false
         // never read a websocket/upgrade body — doing so consumes the live socket and closes it
         if (response.status == HttpStatusCode.SwitchingProtocols) return false
+        if (response.call.attributes.isQuiet()) return false
         if (!isServerHost(response.call.request.url.host)) return false
         if (!isTextual(response.contentType())) return false
         // no Content-Length (chunked) — can't cap by size up front; logResponseBody caps the read instead
@@ -170,6 +178,15 @@ object HttpLog {
         }
         return base + redacted
     }
+}
+
+/**
+ * leave this request out of the log — request, response and failure alike. for a poll that runs
+ * every few seconds, whose caller logs the one thing worth knowing (that it started or stopped
+ * answering) itself.
+ */
+fun HttpRequestBuilder.quietLog() {
+    attributes.put(HttpLog.quietKey, true)
 }
 
 /**

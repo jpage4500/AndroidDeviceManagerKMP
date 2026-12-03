@@ -80,6 +80,7 @@ private fun DevicePickerList(
     val shape = RoundedCornerShape(Dimens.cardCorner)
     val pickable = devices.filter { it.id in checked || canPick(it) }
     val allOn = pickable.isNotEmpty() && pickable.all { it.id in checked }
+    val busy = rememberBusy()
     Column(
         Modifier
             .width(Dimens.tabPickerWidth)
@@ -135,12 +136,7 @@ private fun DevicePickerList(
                 PickerRow(enabled = enabled, onClick = { onChange(listOf(device.id), !on) }) {
                     CheckMark(on)
                     Spacer(Modifier.width(Dimens.navGap))
-                    Box(
-                        Modifier
-                            .size(Dimens.tabDot)
-                            .clip(CircleShape)
-                            .background(if (device.isOnline) Colors.online else Colors.offline)
-                    )
+                    DeviceStateMark(device, busy = device.id in busy)
                     Spacer(Modifier.width(Dimens.gap))
                     Text(
                         device.displayName,
