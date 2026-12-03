@@ -4,6 +4,7 @@ import com.jpage4500.devicemanager.adb.*
 import kotlinx.coroutines.*
 import java.io.File
 import java.util.concurrent.*
+import java.util.concurrent.atomic.*
 import kotlin.concurrent.*
 
 private val log = LoggerConfig.createLogger("ScrcpyHost")
@@ -11,6 +12,10 @@ private val log = LoggerConfig.createLogger("ScrcpyHost")
 // a bad flag or an unreachable device ends scrcpy within a second; one still running after this has
 // opened its window
 private const val START_GRACE_MS = 1_500L
+
+// the scrcpy server calling into an Android framework newer than it was built for — scrcpy 3.2 on a
+// Pixel 8a's Android 16 died with AbstractMethodError on IDisplayWindowListener
+private val SERVER_MISMATCH = listOf("AbstractMethodError", "NoSuchMethodError", "NoSuchFieldError")
 
 actual object ScrcpyHost {
     actual val supported: Boolean = true
@@ -43,12 +48,19 @@ actual object ScrcpyHost {
             // drained for as long as scrcpy runs — a full pipe would stall it — keeping the tail for
             // an error message if it quits straight away
             val tail = ConcurrentLinkedDeque<String>()
+            // the first ERROR line, kept apart from the tail: scrcpy prints its device list and
+            // renderer after the server dies, which pushed the error out of the tail and left the
+            // toast reading "INFO: Texture: 1080x2400"
+            val firstError = AtomicReference<String?>()
+            val tooOld = AtomicBoolean(false)
             thread(isDaemon = true, name = "scrcpy-output") {
                 runCatching {
                     process.inputStream.bufferedReader().forEachLine { line ->
                         log.d("launch: $line")
                         tail.addLast(line)
                         if (tail.size > 5) tail.pollFirst()
+                        if (line.contains("ERROR")) firstError.compareAndSet(null, line.trim())
+                        if (SERVER_MISMATCH.any { line.contains(it) }) tooOld.set(true)
                     }
                 }
             }
@@ -56,7 +68,10 @@ actual object ScrcpyHost {
                 // the drain thread may still be on the last line
                 delay(100)
                 log.e("launch: exited ${process.exitValue()}")
-                tail.lastOrNull { it.contains("ERROR", ignoreCase = true) } ?: tail.lastOrNull() ?: "scrcpy exited"
+                when {
+                    tooOld.get() -> "scrcpy is too old for this device's Android version — update scrcpy"
+                    else -> firstError.get() ?: tail.lastOrNull() ?: "scrcpy exited"
+                }
             } else {
                 null
             }
