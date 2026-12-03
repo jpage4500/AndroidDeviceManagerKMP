@@ -281,6 +281,16 @@ private fun DevicesTab() {
         range = 5..300,
         manualEntry = Res.string.settings_enter_secs,
         unit = Res.string.settings_unit_secs,
+    )
+    SliderSetting(
+        icon = Res.drawable.recent,
+        label = Res.string.settings_keep_offline,
+        pref = AppPref.KEEP_OFFLINE_HOURS,
+        // a week: long enough to cover a weekend away from the bench
+        range = 0..168,
+        manualEntry = Res.string.settings_enter_hours,
+        unit = Res.string.settings_unit_hours,
+        zeroText = Res.string.settings_value_never,
         showDivider = false,
     )
 

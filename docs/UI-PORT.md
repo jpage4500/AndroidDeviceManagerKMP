@@ -454,7 +454,27 @@ each device's own desk.
 opens a socket to the adb server, so six commands across 45 devices was 270 of them, run one after
 another — the table took many seconds to fill in and said nothing about why. Batched with an `echo`
 marker between the commands, and with 12 devices in flight at once, a fleet is two round trips deep.
-`fetchDetails` logs its device count and elapsed time, and each device logs its own.
+`readDetails` logs its device count and elapsed time, and each device logs its own.
+
+**A device list push fetches only what arrived.** The first list a tracker delivers — at launch,
+after Refresh, on the way back from the background — is read in full; after that, only devices that
+are new, came back online, or still have no properties. Re-reading the whole fleet on every push
+meant one device flapping on a 13-device hub ran 13 fetches a second, each cancelling the last, so
+the timed battery refresh never finished. Every connect, disconnect and offline is logged at info
+with the device's serial (`announceChanges:`), which is how a flapping device is found.
+
+**A device that drops out of the list stays, as offline.** `DeviceManager.setDevices` keeps it in
+its place with `Device.goneSinceMs` set, its details intact, until it has been gone for
+`KEEP_OFFLINE_HOURS` (default 24, 0 = drop at once); `pruneGone` on the refresh timer clears the
+expired ones, since a quiet fleet sends no push to do it. A row that comes back keeps its battery
+and properties and is re-read as an arrival. Only an *online* device dropping out says
+"disconnected" in the status bar — one already offline looks the same kept as it did listed, and a
+device stuck flapping between `offline` and gone (seen on a Samsung that never finished the adb
+handshake) would otherwise post every second.
+
+**Remove** (an offline row's menu) takes every offline device in the selection. A device adb still
+lists stays hidden while it only ever says `offline` — `DeviceManager.dismissed` — so Remove sticks
+on a flapping device; any other state brings it back, since then there is something to act on.
 
 Three more things worth keeping from the original:
 

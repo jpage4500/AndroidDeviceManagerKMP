@@ -400,3 +400,7 @@
 12/03
 - scrcpy: a mirror that fails to start says why instead of showing scrcpy's last line
 - Devices: a device's right-click menu offers both Mirror (scrcpy) and Mirror (built-in)
+- scrcpy: install-scrcpy.sh installs or updates scrcpy without Homebrew
+- Devices: one device repeatedly reconnecting no longer re-reads every device each time
+- Devices: a device that disconnects stays in the list as offline for 24 hours
+- Devices: Remove takes every offline device in the selection

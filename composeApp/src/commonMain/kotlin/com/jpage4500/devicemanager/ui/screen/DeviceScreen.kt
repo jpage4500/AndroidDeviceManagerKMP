@@ -477,7 +477,10 @@ private fun AppMenuScope.DeviceMenu(
                 onAction { DeviceManager.reconnect(deviceId).toast() }
             }
         }
-        Item(stringResource(Res.string.remove)) { DeviceManager.remove(deviceId) }
+        // every offline device in the selection, not just the one under the pointer
+        Item(stringResource(Res.string.remove)) {
+            DeviceManager.remove((targets + device).filterNot { it.isOnline }.map { it.id })
+        }
         return
     }
 

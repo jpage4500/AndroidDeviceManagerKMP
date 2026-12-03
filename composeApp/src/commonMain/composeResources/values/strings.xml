@@ -499,6 +499,7 @@
     <string name="settings_connection">Connection</string>
     <string name="settings_device_list">Device list</string>
     <string name="settings_full_refresh">Full refresh (mins)</string>
+    <string name="settings_keep_offline">Keep disconnected devices (hours)</string>
     <string name="settings_log_buffer">Log buffer (lines)</string>
     <string name="settings_log_font">Log font size (⌘+ / ⌘-)</string>
     <string name="settings_logs">Logs</string>
@@ -525,11 +526,13 @@
     <string name="settings_enter_ms">Value in milliseconds</string>
     <string name="settings_enter_secs">Value in seconds</string>
     <string name="settings_enter_mins">Value in minutes</string>
+    <string name="settings_enter_hours">Value in hours</string>
     <string name="settings_enter_lines">Number of lines</string>
     <string name="settings_enter_pt">Font size in points</string>
     <string name="settings_unit_ms">ms</string>
     <string name="settings_unit_secs">secs</string>
     <string name="settings_unit_mins">mins</string>
+    <string name="settings_unit_hours">hours</string>
     <string name="settings_unit_pt">pt</string>
     <string name="settings_value_never">Never</string>
     <string name="settings_transport_auto">Automatic</string>
