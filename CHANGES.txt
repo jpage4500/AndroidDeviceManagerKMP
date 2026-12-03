@@ -399,3 +399,4 @@
 - Logs: toasts show in the middle of the status bar
 12/03
 - scrcpy: a mirror that fails to start says why instead of showing scrcpy's last line
+- Devices: a device's right-click menu offers both Mirror (scrcpy) and Mirror (built-in)

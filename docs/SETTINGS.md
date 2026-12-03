@@ -145,6 +145,11 @@ an adb server goes to scrcpy and any other device (a remote Device Manager serve
 window, since scrcpy needs adb to the device. With Ask on, or no scrcpy found, `ScrcpyPromptDialog`
 opens first: the same rows without *Mirror opens*, with **Mirror** enabled once a scrcpy is found.
 
+**A row's menu offers both** — *Mirror (scrcpy)* and *Mirror (built-in)* — for any device scrcpy can
+reach (`MirrorLauncher.canScrcpy`), whatever *Mirror opens* says: `mirror(ids, with)` overrides the
+setting, and the scrcpy item still goes through the prompt above. A device scrcpy can't reach, and
+every device on the phones, keeps the single **Mirror**.
+
 `ScrcpyHost` is the `expect` (desktop actual in `desktopMain`, no-ops on the phones). A launch sets
 `PATH` through `HostPath` — the same extended `PATH` the Scripts page gives a script, so scrcpy can
 find `adb` from an app started in the Dock — and `ANDROID_ADB_SERVER_ADDRESS`/`_PORT` from that

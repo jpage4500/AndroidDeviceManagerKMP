@@ -520,7 +520,13 @@ private fun AppMenuScope.DeviceMenu(
     Item(stringResource(Res.string.device_details)) { PageManager.openDetails(deviceId) }
     Item(stringResource(Res.string.action_browse)) { WindowManager.openFiles(deviceId) }
     Item(stringResource(Res.string.action_view_logs)) { WindowManager.openLogs(deviceId) }
-    Item(stringResource(Res.string.action_mirror)) { MirrorLauncher.mirror(deviceId) }
+    // both mirrors where scrcpy can reach the device, whatever Settings › Mirror opens says
+    if (MirrorLauncher.canScrcpy(deviceId)) {
+        Item(stringResource(Res.string.menu_mirror_scrcpy)) { MirrorLauncher.mirror(deviceId, MirrorWith.SCRCPY) }
+        Item(stringResource(Res.string.menu_mirror_builtin)) { MirrorLauncher.mirror(deviceId, MirrorWith.BUILT_IN) }
+    } else {
+        Item(stringResource(Res.string.action_mirror)) { MirrorLauncher.mirror(deviceId) }
+    }
     Item(stringResource(Res.string.action_screenshot)) { onAction { DeviceManager.saveScreenshot(device) } }
     Item(stringResource(Res.string.action_install)) {
         onAction {

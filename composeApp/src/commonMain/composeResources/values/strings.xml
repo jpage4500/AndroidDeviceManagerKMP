@@ -841,6 +841,8 @@
     <string name="menu_type_text">Type Text…</string>
     <string name="menu_run_command">Run command…</string>
     <string name="menu_mirror_device">Mirror Selected Device</string>
+    <string name="menu_mirror_scrcpy">Mirror (scrcpy)</string>
+    <string name="menu_mirror_builtin">Mirror (built-in)</string>
     <string name="menu_new_window">New Window</string>
     <string name="menu_settings">Settings…</string>
 
