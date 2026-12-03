@@ -11,10 +11,16 @@ import java.io.File
  * scrcpy, which runs adb itself, the same way.
  */
 object HostPath {
-    /** the usual homes of adb and scrcpy that exist on this machine, most specific first. */
+    /**
+     * the usual homes of adb and scrcpy that exist on this machine, most specific first.
+     *
+     * `~/.local/bin` leads: it's where `scripts/install-scrcpy.sh` puts the self-contained scrcpy,
+     * which is installed there precisely because Homebrew's broke, so it must win over Homebrew's.
+     */
     private fun extraDirs(): List<String> {
         val home = System.getProperty("user.home")
         return listOfNotNull(
+            "$home/.local/bin",
             System.getenv("ANDROID_HOME")?.let { "$it/platform-tools" },
             System.getenv("ANDROID_SDK_ROOT")?.let { "$it/platform-tools" },
             "$home/Library/Android/sdk/platform-tools",

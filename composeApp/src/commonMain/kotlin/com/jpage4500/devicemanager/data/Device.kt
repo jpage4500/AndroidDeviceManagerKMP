@@ -57,6 +57,13 @@ data class Device(
     val isBooted: Boolean = true,
     /** last time anything was heard from this device. */
     val lastUpdateMs: Long? = null,
+    /**
+     * when the device list stopped including this device, or null while it's listed.
+     *
+     * a device that drops out is kept as an offline row for `AppPref.KEEP_OFFLINE_HOURS` rather
+     * than vanishing, so a cable pulled overnight is still there to find in the morning.
+     */
+    val goneSinceMs: Long? = null,
 ) {
     /**
      * what identifies this device to everything above the transport.

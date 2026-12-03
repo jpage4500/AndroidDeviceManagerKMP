@@ -87,6 +87,7 @@ enum class AppPref(val key: String, val defaultValue: Any? = null) {
     MIRROR_INTERVAL_MS("mirror_interval_ms", 250),          // screencap poll interval — the Swing app's number
     DETAILS_REFRESH_SECS("details_refresh_secs", 60),       // how often battery and free space are re-read
     FULL_REFRESH_MINS("full_refresh_mins", 60),             // ...and how often everything else is, 0 to never
+    KEEP_OFFLINE_HOURS("keep_offline_hours", 24),           // how long a device that dropped out stays listed as offline, 0 to not keep it
     MAX_MIRROR_WINDOWS("max_mirror_windows", 8),            // how many mirrors can poll at once before the fleet suffers
     LOGS_MAX_LINES("logs_max_lines", 200_000),              // ring buffer per log tab — the Swing app's default
     LOGS_FONT_SIZE("logs_font_size", 13),                   // log table text size, ⌘+/⌘- adjusts it

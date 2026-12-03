@@ -48,6 +48,8 @@ object DeviceManager {
      */
     private const val FETCH_LIMIT = 12
 
+    private const val HOUR_MS = 60 * 60 * 1000L
+
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     /** every way in the app is currently reading, in the order they were added. */
@@ -103,6 +105,9 @@ object DeviceManager {
      * without asking any device again.
      */
     private val properties = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
+
+    /** device ids someone removed while they were offline — see [remove]. */
+    private val dismissed = MutableStateFlow(emptySet<String>())
     private var refreshJob: Job? = null
     private var started = false
 
@@ -230,6 +235,7 @@ object DeviceManager {
         _connections.value = _connections.value.filterNot { it.id == id }
         _devices.update { list -> list.filterNot { it.connectionId == id } }
         announced.update { it - id }
+        dismissed.update { set -> set.filterNot { Device.connectionOf(it) == id }.toSet() }
         dropSelection { key -> key is String && Device.connectionOf(key) == id }
         return transport
     }
@@ -277,20 +283,46 @@ object DeviceManager {
         trackJobs.remove(transport.id)?.cancel()
         trackJobs[transport.id] = scope.launch {
             whileForeground {
-                transport.devices().collect { devices ->
-                    // the connection is stamped on here and nowhere else, so a transport never has
-                    // to know its own devices' ids
-                    val serverName = transport.serverName
-                    val stamped = distinctSerials(devices).map {
-                        it.copy(connectionId = transport.id, serverName = serverName)
+                // the arrivals' fetches are children of this, so a detach, a refresh or the app
+                // going to the background cancels them along with the tracker
+                coroutineScope {
+                    var first = true
+                    transport.devices().collect { devices ->
+                        // the connection is stamped on here and nowhere else, so a transport never
+                        // has to know its own devices' ids
+                        val serverName = transport.serverName
+                        val stamped = distinctSerials(devices).map {
+                            it.copy(connectionId = transport.id, serverName = serverName)
+                        }
+                        val before = _devices.value.filter { it.connectionId == transport.id }
+                        setDevices(transport, stamped)
+                        // remember any wireless device we can see, so the connect dialog opens with
+                        // a list rather than an empty field
+                        WirelessManager.remember(transport.id, stamped)
+                        // a collection's first list is read in full — launch, a refresh, the way
+                        // back from the background. after that only what arrived: one device
+                        // flapping on a 13-device hub re-fetched all 13 every second, and each push
+                        // cancelled the last fetch, so the timed refresh never finished either
+                        val fetch = if (first) stamped else arrivals(before, stamped)
+                        first = false
+                        if (fetch.isNotEmpty() && !transport.hasDeviceDetails) {
+                            launch { readDetails(transport, fetch) }
+                        }
                     }
-                    setDevices(transport, stamped)
-                    // remember any wireless device we can see, so the connect dialog opens with a
-                    // list rather than an empty field
-                    WirelessManager.remember(transport.id, stamped)
-                    fetchDetails(transport, stamped)
                 }
             }
+        }
+    }
+
+    /**
+     * the devices in [after] worth asking for their details: new, back online, or online without
+     * the fixed half yet — a device still booting when it arrived has none until something asks.
+     */
+    private fun arrivals(before: List<Device>, after: List<Device>): List<Device> {
+        val old = before.associateBy { it.serial }
+        return after.filter { device ->
+            val was = old[device.serial]
+            device.isOnline && (was == null || !was.isOnline || was.os == null)
         }
     }
 
@@ -317,14 +349,29 @@ object DeviceManager {
      * somebody is reading — and a connection that has gone drops out of the table by not being in
      * [connections] any more.
      */
-    private fun setDevices(transport: DeviceTransport, incoming: List<Device>) {
+    private fun setDevices(transport: DeviceTransport, listed: List<Device>) {
+        // a removed device stays hidden for as long as all it says is offline — see [remove]
+        val returned = listed.filter { it.state != DeviceState.OFFLINE }.map { it.id }.toSet()
+        if (dismissed.value.any { it in returned }) dismissed.update { it - returned }
+        val incoming = listed.filterNot { it.state == DeviceState.OFFLINE && it.id in dismissed.value }
+
         val before = _devices.value.filter { it.connectionId == transport.id }
+        val now = DateUtils.nowMs()
         _devices.update { current ->
+            val previous = current.filter { it.connectionId == transport.id }
             // the long-form list already carries a model, so a row can be drawn before any getprop
             // has run — the details are filled in behind it. A transport that carries the details
             // itself is taken as it comes: merging would hold the first battery reading forever,
             // since merge exists to protect values this list has no way of knowing
-            val mine = if (transport.hasDeviceDetails) incoming else merge(current, transport.id, incoming)
+            val fresh = if (transport.hasDeviceDetails) incoming else merge(current, transport.id, incoming)
+            // what dropped out stays, as offline, until it has been gone too long
+            val serials = listed.mapTo(HashSet()) { it.serial }
+            val kept = previous.filter { it.serial !in serials }
+                .map { if (it.goneSinceMs != null) it else it.copy(state = DeviceState.OFFLINE, goneSinceMs = now) }
+                .filterNot { isExpired(it, now) }
+            // the order rows were first seen, so a device coming and going holds its place
+            val position = previous.withIndex().associate { (i, device) -> device.serial to i }
+            val mine = (fresh + kept).sortedBy { position[it.serial] ?: Int.MAX_VALUE }
             val byConnection = current.groupBy { it.connectionId } + (transport.id to mine)
             _connections.value.flatMap { byConnection[it.id].orEmpty() }
         }
@@ -351,14 +398,42 @@ object DeviceManager {
         for (device in after) {
             val was = old[device.serial]
             when {
-                was == null || (!was.isOnline && device.isOnline) ->
+                was == null || (!was.isOnline && device.isOnline) -> {
+                    log.i("announceChanges: ${device.serial}: ${was?.state?.label ?: "new"} -> ${device.state.label}")
                     if (device.isOnline) StatusManager.post("${device.displayName} connected")
                     else StatusManager.post("${device.displayName} ${device.state.label}")
-                was.isOnline && !device.isOnline -> StatusManager.post("${was.displayName} offline")
+                }
+                was.isOnline && !device.isOnline -> {
+                    log.i("announceChanges: ${device.serial}: ${was.state.label} -> ${device.state.label}")
+                    StatusManager.post("${was.displayName} offline")
+                }
             }
         }
         for (device in before) {
-            if (device.serial !in new) StatusManager.post("${device.displayName} disconnected")
+            // a row already kept as gone has nothing new to say
+            if (device.serial in new || device.goneSinceMs != null) continue
+            log.i("announceChanges: ${device.serial}: ${device.state.label} -> gone")
+            // one that was already offline stays on screen as offline, so nothing visible changed —
+            // and a device flapping between offline and gone would otherwise post every second
+            if (device.isOnline) StatusManager.post("${device.displayName} disconnected")
+        }
+    }
+
+    /** a kept row that has been gone longer than [AppPref.KEEP_OFFLINE_HOURS] allows. */
+    private fun isExpired(device: Device, now: Long): Boolean {
+        val goneSince = device.goneSinceMs ?: return false
+        val keepMs = SettingsManager.getInt(AppPref.KEEP_OFFLINE_HOURS) * HOUR_MS
+        return now - goneSince >= keepMs
+    }
+
+    /** drop the kept rows that have run out of time — on the refresh timer, since no push may come. */
+    private fun pruneGone() {
+        val now = DateUtils.nowMs()
+        if (_devices.value.none { isExpired(it, now) }) return
+        _devices.update { list ->
+            list.filterNot { device ->
+                isExpired(device, now).also { if (it) log.i("pruneGone: ${device.serial}") }
+            }
         }
     }
 
@@ -505,6 +580,7 @@ object DeviceManager {
                     val full = fullMins > 0 && elapsedSecs >= fullMins * 60
                     if (full) elapsedSecs = 0
 
+                    pruneGone()
                     _connections.value.forEach { transport ->
                         val online = _devices.value.filter {
                             it.connectionId == transport.id && it.isOnline
@@ -572,11 +648,22 @@ object DeviceManager {
         // nothing to fetch when the list already said it — see DeviceTransport.hasDeviceDetails
         if (transport.hasDeviceDetails) return
         detailJobs.remove(transport.id)?.cancel()
+        if (devices.none { it.isOnline }) return
+        detailJobs[transport.id] = scope.launch { readDetails(transport, devices, changingOnly, force) }
+    }
+
+    /** [fetchDetails]' work, in the caller's coroutine: [FETCH_LIMIT] devices at a time. */
+    private suspend fun readDetails(
+        transport: DeviceTransport,
+        devices: List<Device>,
+        changingOnly: Boolean = false,
+        force: Boolean = false,
+    ) {
         val online = devices.filter { it.isOnline }
         if (online.isEmpty()) return
-        detailJobs[transport.id] = scope.launch {
-            val timer = Timer()
-            val gate = Semaphore(FETCH_LIMIT)
+        val timer = Timer()
+        val gate = Semaphore(FETCH_LIMIT)
+        coroutineScope {
             online.map { device ->
                 async {
                     gate.withPermit {
@@ -589,8 +676,8 @@ object DeviceManager {
                     }
                 }
             }.awaitAll()
-            log.v("fetchDetails: ${transport.id}: ${online.size} devices in $timer")
         }
+        log.v("readDetails: ${transport.id}: ${online.size} devices in $timer")
     }
 
     /** what a device only has to be asked once — plus the app versions the custom columns want. */
@@ -783,15 +870,19 @@ object DeviceManager {
     ): Result<String> = withStatus(deviceId, label) { exec(deviceId, command) }
 
     /**
-     * forget an offline device.
+     * forget offline devices — whether adb still lists them or they are rows kept after dropping out.
      *
-     * only ever a local act: the tracker rebuilds its list from the server, so a device that is
-     * still attached comes straight back — which is the right answer for a USB one.
+     * only ever a local act. One adb still lists stays hidden for as long as all it says is
+     * `offline`, which is what makes Remove stick on a device stuck reconnecting every second; any
+     * other state — online, unauthorized — brings it back, since then there is something to do.
      */
-    fun remove(deviceId: String) {
-        log.d("remove: $deviceId")
-        _devices.update { list -> list.filterNot { it.id == deviceId } }
-        dropSelection { it == deviceId }
+    fun remove(deviceIds: Collection<String>) {
+        val ids = deviceIds.toSet()
+        if (ids.isEmpty()) return
+        log.d("remove: $ids")
+        dismissed.update { it + ids }
+        _devices.update { list -> list.filterNot { it.id in ids } }
+        dropSelection { it in ids }
     }
 
     /**

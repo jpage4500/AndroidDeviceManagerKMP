@@ -74,6 +74,7 @@ checks in the morning. A newer release shows a toast with **Open**.
 |---|---|---|---|
 | Full refresh (mins) | `FULL_REFRESH_MINS` | 60, 0–600, 0 = never | `PREF_REFRESH_TIME_MINS`, 60 (5–600) |
 | Refresh battery/disk (secs) | `DETAILS_REFRESH_SECS` | 60 | — |
+| Keep disconnected devices (hours) | `KEEP_OFFLINE_HOURS` | 24, 0–168, 0 = never | — |
 | TABLE › Columns *(desktop)* | `HIDDEN_COLUMNS` | `DeviceColumn.defaultHidden` (Booted, Server); one of those shown is saved as `-ID`, so a newly added one starts hidden | Manage Columns |
 | TABLE › Add a custom column *(desktop)* | `CUSTOM_COLUMNS` | none | `PREF_CUSTOM_APPS` |
 | TABLE › Reset table layout *(desktop)* | `COLUMN_ORDER`, `COLUMN_WIDTHS`, `HIDDEN_COLUMNS` | — | Manage Columns' reset |
@@ -144,6 +145,19 @@ double-click, the details panel, ⌘M and the tray. With *Mirror opens* on scrcp
 an adb server goes to scrcpy and any other device (a remote Device Manager server's) to the built-in
 window, since scrcpy needs adb to the device. With Ask on, or no scrcpy found, `ScrcpyPromptDialog`
 opens first: the same rows without *Mirror opens*, with **Mirror** enabled once a scrcpy is found.
+
+**A row's menu offers both** — *Mirror (scrcpy)* and *Mirror (built-in)* — for any device scrcpy can
+reach (`MirrorLauncher.canScrcpy`), whatever *Mirror opens* says: `mirror(ids, with)` overrides the
+setting, and the scrcpy item still goes through the prompt above. A device scrcpy can't reach, and
+every device on the phones, keeps the single **Mirror**.
+
+**`scripts/install-scrcpy.sh` installs scrcpy without Homebrew** — the release's self-contained build,
+with its own ffmpeg, which is the way out when Homebrew's scrcpy breaks on a library upgrade (or, on
+macOS 12, can't be rebuilt at all). Releases go to `~/.local/share/scrcpy/<tag>`, checked against the
+release's `SHA256SUMS.txt`, with a wrapper at `~/.local/bin/scrcpy`; re-running it updates. The
+release's bundled `adb` is swapped for the one already installed, since an adb of another version
+restarts the running server. `HostPath` puts `~/.local/bin` first, ahead of Homebrew, so the app finds
+that scrcpy with *scrcpy path* left unset.
 
 `ScrcpyHost` is the `expect` (desktop actual in `desktopMain`, no-ops on the phones). A launch sets
 `PATH` through `HostPath` — the same extended `PATH` the Scripts page gives a script, so scrcpy can
