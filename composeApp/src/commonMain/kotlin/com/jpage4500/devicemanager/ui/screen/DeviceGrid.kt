@@ -659,7 +659,8 @@ private fun DetailLine(
  * battery over storage, as one outlined box split by a hairline. Both rows are drawn alike — an
  * icon, the figure written over a fill from the left, a detail at the right — and differ only in
  * the battery's fill colour and its charging bolt. A reading not taken yet leaves its row empty
- * rather than closing the gap, so every tile's panel is the same height.
+ * rather than closing the gap, so every tile's panel is the same height — but a device that says
+ * it has no battery at all ([Device.hasBattery]) drops the row, since it will never fill.
  */
 @Composable
 private fun BatteryStoragePanel(device: Device, tier: Tier, sizes: GlyphSizes) {
@@ -675,17 +676,19 @@ private fun BatteryStoragePanel(device: Device, tier: Tier, sizes: GlyphSizes) {
             .clip(shape)
             .border(Dimens.hairline * 1.5f, Colors.secondaryText, shape)
     ) {
-        PanelRow(
-            glyph = GlyphPaths.BATTERY,
-            text = level?.let { stringResource(Res.string.battery_percent, it) }.orEmpty(),
-            fraction = (level ?: 0) / 100f,
-            fill = level?.let { batteryColor(it).copy(alpha = 0.42f) } ?: Color.Transparent,
-            sizes = sizes,
-            icon = icon,
-        ) {
-            if (device.powerStatus.isCharging) AppIcon(Res.drawable.charging, size = icon, tint = Colors.busy)
+        if (device.hasBattery) {
+            PanelRow(
+                glyph = GlyphPaths.BATTERY,
+                text = level?.let { stringResource(Res.string.battery_percent, it) }.orEmpty(),
+                fraction = (level ?: 0) / 100f,
+                fill = level?.let { batteryColor(it).copy(alpha = 0.42f) } ?: Color.Transparent,
+                sizes = sizes,
+                icon = icon,
+            ) {
+                if (device.powerStatus.isCharging) AppIcon(Res.drawable.charging, size = icon, tint = Colors.busy)
+            }
+            HorizontalDivider(thickness = Dimens.hairline, color = Colors.secondaryText.copy(alpha = 0.4f))
         }
-        HorizontalDivider(thickness = Dimens.hairline, color = Colors.secondaryText.copy(alpha = 0.4f))
         PanelRow(
             glyph = GlyphPaths.STORAGE,
             text = free?.let { stringResource(Res.string.device_free_space, Utils.bytesToDisplayString(it)) }.orEmpty(),

@@ -58,10 +58,13 @@ fun AppShell() {
         Modifier
             .fillMaxSize()
             .sidebarEdge(width)
-            // ⌘C on Devices opens Connect — the Swing app's shortcut. Bubbled rather than previewed
-            // so a text field copies first, and only on Devices: on Logs and Files ⌘C means copy
+            // ⌘C on Devices opens Connect — the Swing app's shortcut — and so does ⌘+, File menu's.
+            // Bubbled rather than previewed so a text field copies first, and only on Devices: on
+            // Logs and Files ⌘C means copy, and on Logs ⌘+ is the font size. "⌘+" is ⌘⇧= on most
+            // layouts, which arrives as Equals rather than the menu's Plus, so all three count
             .onKeyEvent { event ->
-                val connect = event.type == KeyEventType.KeyDown && event.key == Key.C &&
+                val connect = event.type == KeyEventType.KeyDown &&
+                    event.key in listOf(Key.C, Key.Plus, Key.Equals, Key.NumPadAdd) &&
                     (event.isMetaPressed || event.isCtrlPressed) && shell.page == Page.DEVICES
                 if (connect) WindowManager.openConnect()
                 connect

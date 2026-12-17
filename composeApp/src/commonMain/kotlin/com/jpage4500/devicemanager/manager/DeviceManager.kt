@@ -613,6 +613,7 @@ object DeviceManager {
                 phone = existing.phone,
                 imei = existing.imei,
                 batteryLevel = existing.batteryLevel,
+                hasBattery = existing.hasBattery,
                 powerStatus = existing.powerStatus,
                 freeSpace = existing.freeSpace,
                 totalSpace = existing.totalSpace,
@@ -741,7 +742,9 @@ object DeviceManager {
                 // was true when it was read, and an empty cell reads as "unknown" instead of "stale"
                 freeSpace = disk.freeBytes ?: row.freeSpace,
                 totalSpace = disk.totalBytes ?: row.totalSpace,
-                batteryLevel = battery.level ?: row.batteryLevel,
+                // ..except a device that says it has no battery, whose last value was never true
+                batteryLevel = if (battery.hasBattery) battery.level ?: row.batteryLevel else null,
+                hasBattery = battery.hasBattery,
                 powerStatus = battery.powerStatus,
                 bootTimeMs = bootTimeMs ?: row.bootTimeMs,
                 isBooted = booted,

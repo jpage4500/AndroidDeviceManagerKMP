@@ -40,6 +40,12 @@ data class Device(
     val phone: String? = null,
     val imei: String? = null,
     val batteryLevel: Int? = null,
+    /**
+     * false once `dumpsys battery` has said `present: false` — a Fire TV Cube, a TV box. Kept apart
+     * from a null [batteryLevel], which also means "not read yet", so the grid can drop the
+     * battery row for one without dropping it for every device that hasn't been asked.
+     */
+    val hasBattery: Boolean = true,
     val powerStatus: PowerStatus = PowerStatus.NONE,
     val freeSpace: Long? = null,
     val totalSpace: Long? = null,

@@ -847,6 +847,7 @@
     <string name="menu_mirror_scrcpy">Mirror (scrcpy)</string>
     <string name="menu_mirror_builtin">Mirror (built-in)</string>
     <string name="menu_new_window">New Window</string>
+    <string name="menu_connect">Connect Device…</string>
     <string name="menu_settings">Settings…</string>
 
     <!-- navigation -->

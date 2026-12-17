@@ -404,3 +404,6 @@
 - Devices: one device repeatedly reconnecting no longer re-reads every device each time
 - Devices: a device that disconnects stays in the list as offline for 24 hours
 - Devices: Remove takes every offline device in the selection
+12/17
+- Devices: a device with no battery, like a Fire TV Cube, no longer shows a battery
+- Devices: ⌘+ or File › Connect Device… opens Connect

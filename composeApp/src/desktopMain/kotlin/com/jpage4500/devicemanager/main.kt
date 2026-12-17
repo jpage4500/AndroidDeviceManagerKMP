@@ -195,6 +195,9 @@ private fun FrameWindowScope.AppMenuBar(appWindow: AppWindow) {
     val screenshotKey = if (mirrored != null || page == Page.DEVICES) shortcut(Key.S) else null
     // ⌘L opens the selection's logs from Devices only, so the letter stays free on every other page
     val logsKey = if (page == Page.DEVICES) shortcut(Key.L) else null
+    // ⌘+ opens Connect from Devices only: on Logs it's the font size. the menu shows it as ⌘+, but
+    // on most layouts that's ⌘⇧= and AWT reports Equals, so AppShell takes the key itself as well
+    val connectKey = if (page == Page.DEVICES) shortcut(Key.Plus) else null
 
     MenuBar {
         Menu(stringResource(Res.string.menu_file), mnemonic = 'F') {
@@ -202,6 +205,9 @@ private fun FrameWindowScope.AppMenuBar(appWindow: AppWindow) {
                 // no bounds passed: WindowManager places it at the device list's own remembered
                 // size, cascaded off the last device-list window so it doesn't land on top of it
                 WindowManager.openWindow(WindowContent.DeviceList)
+            }
+            Item(stringResource(Res.string.menu_connect), shortcut = connectKey) {
+                WindowManager.openConnect()
             }
             Item(stringResource(Res.string.menu_mirror_device), shortcut = KeyShortcut(Key.M, meta = isMac(), ctrl = !isMac())) {
                 DeviceManager.selectedId.value?.let { MirrorLauncher.mirror(it) }

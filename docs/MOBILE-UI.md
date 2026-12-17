@@ -380,6 +380,12 @@ block that just sits there tells nobody anything.
   `status: 2` (CHARGING) or `5` (FULL) is the fallback, and without it the bolt was missing on
   exactly the devices most likely to be on a charger permanently.
 
+  A device with no battery shows no level at all. A Fire TV Cube says `present: false` but still
+  reports `level: 42` (Fire OS sets `ro.boot.fake_battery=42`), so a level from a device that says
+  `present: false` is thrown away, and the next refresh clears the old value instead of keeping it.
+  `Device.hasBattery` records the answer, and `/api/devices` carries it as `"hasBattery": false`
+  for those devices only, so a phone reading a desk does the same.
+
 **Which connection a device came through** is the group it sits in rather than a fourth thing on the
 row: two lines and a battery leave no room for it, and a desk's name is not what anyone scans a list
 for. The sheet says it too, in its subtitle next to the serial, which is where a device reached some

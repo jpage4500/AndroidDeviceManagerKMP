@@ -281,6 +281,8 @@ object DeviceDetails {
     /** what `dumpsys battery` says right now. */
     data class BatteryInfo(
         val level: Int? = null,
+        /** false when the device said `present: false` — a level read then is a placeholder. */
+        val hasBattery: Boolean = true,
         val powerStatus: PowerStatus = PowerStatus.NONE,
         val temperatureC: Float? = null,
         val voltageMv: Int? = null,
@@ -296,6 +298,10 @@ object DeviceDetails {
      *   voltage: 4136
      * ```
      *
+     * NOTE: a Fire TV Cube (AFTGAZL) has no battery and says `present: false`, but still reports
+     * `level: 42` — Fire OS sets `ro.boot.fake_battery=42` and BatteryService echoes it. `present`
+     * is the only line that tells it apart from a real 42%.
+     *
      * NOTE: Samsung devices also dump log buffers into this output, whose lines are prefixed with a
      * timestamp (`08-04 14:03:54.308  Sending ACTION_BATTERY_CHANGED: level:82, ..`). Those can't be
      * mistaken for state lines, because the timestamp ends up part of the name and then matches
@@ -308,6 +314,7 @@ object DeviceDetails {
         var voltageMv: Int? = null
         var status = PowerStatus.NONE
         var statusCode: Int? = null
+        var present = true
 
         for (raw in output.lineSequence()) {
             val line = raw.trim()
@@ -317,6 +324,7 @@ object DeviceDetails {
             val value = line.substring(separator + 2).trim()
             when (name) {
                 "level" -> level = value.toIntOrNull()
+                "present" -> present = value.toBooleanStrictOrNull() ?: true
                 // reported in tenths of a degree celsius
                 "temperature" -> temperatureC = value.toIntOrNull()?.let { it / 10f }
                 "voltage" -> voltageMv = value.toIntOrNull()
@@ -331,7 +339,8 @@ object DeviceDetails {
         }
         return BatteryInfo(
             // some Android TV boxes report 0; that's "no battery", not a flat one
-            level = level?.takeIf { it in 1..100 },
+            level = level?.takeIf { present && it in 1..100 },
+            hasBattery = present,
             // the plug lines win when one of them matched, because they say more; `status` is the
             // fallback for a device that words them differently or is on a dock that names none
             powerStatus = when {

@@ -139,7 +139,9 @@ would shrink under 120 dp, and none show while tabs are in "N more".
   `GlyphPaths` in `PathIcon.kt`, the Android robot from the app's PNGs): the serial cut to the
   shortest ending no other device on screen has (what tells the 43 Pixel 3a apart), the Android
   version, the phone number, carrier, IMEI, and custom fields. Battery over storage is one outlined
-  panel pinned to the bottom, each row an icon and its figure over a fill. The lines sit in a
+  panel pinned to the bottom, each row an icon and its figure over a fill. A device that has no
+  battery (`Device.hasBattery`, from `dumpsys battery`'s `present: false`) shows the storage row
+  alone. The lines sit in a
   `FitColumn`, which leaves off whole lines that don't fit rather than pushing the panel off.
 - The tile adds lines by height (`Tier` in `DeviceGrid`): XS name, serial and the panel; S (130 dp)
   + model, Android, phone, and Custom 2 or Custom 1 when it differs between devices of the same

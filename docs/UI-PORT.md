@@ -694,7 +694,7 @@ the drag. The size is recorded even while the window's position is still `Aligne
 position never becomes absolute unless someone drags it, and gating the report on absolute meant a
 window nobody moved never remembered how big it was.
 
-**Connect** (`ConnectScreen`, ⌘C on the Devices page) — the Swing `ConnectDialog`, laid out the same:
+**Connect** (`ConnectScreen`, ⌘C or ⌘+ on the Devices page, or File › Connect Device…) — the Swing `ConnectDialog`, laid out the same:
 a table of every wireless device (✓, Name, IP, Port, Status, Last Connected), the ones connected now
 first and then the remembered ones, newest first. The tick connects or disconnects (with a confirm);
 right-click deletes a remembered one. Under it IP, Port and **Code**: a code turns Connect into Pair,
@@ -707,6 +707,8 @@ that comes online is added, and stamped with a new Last Connected each time it c
 
 ⌘C is bound in `AppShell` as a bubbled key event, not a menu-bar shortcut: a text field consumes ⌘C
 for copy before it gets there, and it only fires on Devices because ⌘C means copy on Logs and Files.
+⌘+ is File › Connect Device…'s shortcut, held only while Devices is up (on Logs it's the font size),
+and `AppShell` takes it too: "⌘+" is ⌘⇧= on most layouts, which AWT reports as Equals, not Plus.
 **⌘,** opens Settings the mac way — `Desktop.setPreferencesHandler`, so it is the app menu's own
 Settings… item and works from any window; elsewhere it is File › Settings… on Ctrl+,. Both go through
 `PageManager.openSettings`, which opens the dialog over the window last in front.

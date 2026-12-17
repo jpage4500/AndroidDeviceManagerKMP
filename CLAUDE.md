@@ -35,7 +35,7 @@ instead — what to click and what should happen — and say plainly which parts
 
 **Use JDK 21.** Gradle 8.14 cannot run on Java 25, which is what `JAVA_HOME` points at on this
 machine. From a terminal:
-`JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home ./gradlew …`
+`JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home ./gradlew …`
 
 | Task | Command |
 |---|---|
