@@ -86,8 +86,6 @@ class AppWindow(
  * calls any of this, and keeping it here means a mirror can be opened from shared code.
  */
 object WindowManager {
-    private val log = LoggerConfig.createLogger("WindowManager")
-
     // a new window opens down and across from the one it came from, the way every desktop app does —
     // stacked exactly on top, it looks like nothing happened
     private const val CASCADE_OFFSET = 32
@@ -119,7 +117,6 @@ object WindowManager {
     fun openWindow(content: WindowContent, at: WindowBounds? = null): Long {
         val id = nextWindowId++
         val place = at ?: placementFor(content, activeWindowId)
-        log.d("openWindow: $id ${content.kind}, ${place.width}x${place.height}, ${_windows.value.size} already open")
         bounds[id] = place
         _windows.value = _windows.value + AppWindow(id, content, place)
         // whatever opened it is what the user is looking at, and the OS is about to give it focus
@@ -184,7 +181,6 @@ object WindowManager {
     fun close(id: Long) {
         val remaining = _windows.value.filterNot { it.id == id }
         if (remaining.size == _windows.value.size) return
-        log.d("close: $id, ${remaining.size} left")
         _windows.value = remaining
         bounds.remove(id)
         if (activeWindowId == id) activeWindowId = remaining.lastOrNull()?.id

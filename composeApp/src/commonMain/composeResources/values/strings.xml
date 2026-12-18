@@ -232,6 +232,7 @@
     <string name="connect_col_last">Last Connected</string>
     <string name="connect_code">Code</string>
     <string name="connect_code_hint">optional</string>
+    <string name="connect_port_or_code">Enter a port or a pairing code from wireless debugging screen</string>
     <string name="connect_pair">Pair</string>
     <string name="connect_status_connected">Connected</string>
     <string name="connect_status_disconnected">Disconnected</string>
@@ -495,6 +496,19 @@
     <!-- settings -->
     <string name="settings_adb_host">adb server host</string>
     <string name="settings_adb_port">adb server port</string>
+    <string name="settings_adb_path">adb path</string>
+    <string name="settings_adb_version">adb version</string>
+    <string name="settings_adb_switch_title">Restart with this adb?</string>
+    <string name="settings_adb_switch_msg">The running adb server is %1$s. Restart it with %2$s now? Every adb connection on this computer drops for a moment.</string>
+    <string name="settings_adb_restart">Restart adb server</string>
+    <string name="settings_adb_restart_button">RESTART</string>
+    <string name="settings_adb_restart_title">Restart the adb server?</string>
+    <string name="settings_adb_restart_msg">Use this when devices are plugged in but none are listed. Every adb connection on this computer drops for a moment — Android Studio, scrcpy and open logs included.</string>
+    <string name="adb_restart_started">Restarting the adb server…</string>
+    <string name="adb_restart_done">adb server restarted</string>
+    <string name="adb_restart_failed">Couldn't start the adb server</string>
+    <string name="adb_restart_reconnected">Reconnected %1$d wireless devices</string>
+    <string name="adb_restart_stuck">The adb server didn't stop</string>
     <string name="settings_app">App</string>
     <string name="settings_connection">Connection</string>
     <string name="settings_device_list">Device list</string>
@@ -507,14 +521,11 @@
     <string name="settings_not_set">Not set</string>
     <string name="settings_on_top">Keep windows on top</string>
     <string name="settings_refresh_secs">Refresh battery/disk (secs)</string>
-    <string name="settings_remote_token">Remote token</string>
-    <string name="settings_remote_url">Remote Device Manager URL</string>
     <string name="settings_reset">Reset all settings</string>
     <string name="settings_reset_button">RESET</string>
     <string name="settings_reset_msg">Every setting goes back to its default, including column layout and saved filters. Devices are not touched.</string>
     <string name="settings_reset_title">Reset all settings?</string>
     <string name="settings_send">SEND</string>
-    <string name="settings_transport">Reading devices from</string>
     <string name="settings_compact_rows">Compact device rows</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_dark">Dark</string>
@@ -535,12 +546,6 @@
     <string name="settings_unit_hours">hours</string>
     <string name="settings_unit_pt">pt</string>
     <string name="settings_value_never">Never</string>
-    <string name="settings_transport_auto">Automatic</string>
-    <string name="settings_transport_auto_desc">Remote URL if set</string>
-    <string name="settings_transport_adb">adb server</string>
-    <string name="settings_transport_adb_desc">USB and wireless</string>
-    <string name="settings_transport_remote">Device Manager</string>
-    <string name="settings_transport_remote_desc">Another instance</string>
     <string name="settings_general">General</string>
     <string name="settings_devices">Devices</string>
     <string name="settings_files">Files</string>
@@ -875,6 +880,8 @@
     <string name="about_demo">Demo Mode</string>
     <string name="about_demo_desc">Shows 40 made-up devices in place of real ones, for screenshots. Local builds only.</string>
     <string name="about_view_logs">View Logs</string>
+    <string name="about_adb_version">adb %1$s  ·  %2$s</string>
+    <string name="about_adb_protocol">adb protocol %1$d</string>
     <string name="about_no_logs">Nothing logged yet.</string>
     <string name="about_open_file">Open File</string>
     <string name="reporting_crash">Reporting a crash from last time</string>

@@ -5,6 +5,8 @@ import com.jpage4500.devicemanager.data.*
 import com.jpage4500.devicemanager.util.*
 import kotlinx.coroutines.flow.*
 
+private val log = LoggerConfig.createLogger("AdbServerTransport")
+
 /**
  * devices reached through an adb **server** — the same route the Swing app takes.
  *
@@ -40,7 +42,31 @@ class AdbServerTransport(
             val running = AdbConnection.openOrNull(server)?.also { it.close() } != null
             if (!running) AdbServerHost.start(server)
         }
-        emitAll(AdbDevices.track(server))
+        emitAll(AdbDevices.track(server, onConnected = ::readStatus))
+    }
+
+    private val _status = MutableStateFlow<AdbServerStatus?>(null)
+
+    /** what the server is, as of the tracker's last connect; null until it has answered once. */
+    val status: StateFlow<AdbServerStatus?> = _status.asStateFlow()
+
+    /**
+     * ask the server what it is each time the tracker connects, and log it only when the answer
+     * changes.
+     *
+     * the tracker reconnects on every refresh and every return to the foreground, and the same line
+     * each time says nothing. A change means a different adb took over the port — Android Studio's
+     * copy replacing ours, say — which is exactly the case worth a line in the log.
+     */
+    private suspend fun readStatus() {
+        val status = adbServerStatus(server).valueOrNull() ?: return
+        val before = _status.value
+        _status.value = status
+        if (status == before) return
+        if (before == null) log.i("readStatus: $server is $status")
+        else log.w("readStatus: $server changed from $before to $status")
+        val other = status.path?.let { AdbServerHost.otherAdb(it) }
+        if (other != null) log.w("readStatus: the server is ${status.path}, but this app starts $other")
     }
 
     override suspend fun exec(serial: String, command: String): Result<String> =

@@ -1,6 +1,7 @@
 package com.jpage4500.devicemanager.util
 
 import com.jpage4500.devicemanager.adb.*
+import com.jpage4500.devicemanager.data.*
 import java.io.File
 
 /**
@@ -42,7 +43,14 @@ object HostPath {
     fun apply(env: MutableMap<String, String>, server: AdbServer?) {
         val key = env.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
         val current = currentDirs(env)
-        env[key] = (extraDirs().filterNot { it in current } + current).joinToString(File.pathSeparator)
+        // the adb picked in Settings, ahead of everything: a script's `adb` and scrcpy's (which reads
+        // $ADB) should be the one that started the server, not whichever is first on PATH
+        val picked = SettingsManager.getString(AppPref.ADB_PATH)?.takeIf { it.isNotBlank() }?.let(::File)
+            ?.takeIf { it.isFile }
+        val first = listOfNotNull(picked?.parent)
+        env[key] = (first + extraDirs().filterNot { it in current || it in first } + current.filterNot { it in first })
+            .joinToString(File.pathSeparator)
+        if (picked != null) env["ADB"] = picked.path
         if (server != null && !server.isLoopback) env["ANDROID_ADB_SERVER_ADDRESS"] = server.host
         if (server != null && server.port != AdbServer.LOCAL.port) env["ANDROID_ADB_SERVER_PORT"] = server.port.toString()
     }

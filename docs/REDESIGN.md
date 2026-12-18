@@ -350,7 +350,7 @@ Types on (Pixel 9 ×) (S21 ×) +                 ┌ Saved ───────
   fixed-height frame from the start, and shows the last still per device while the next loads; a
   refresh button in its corner asks for one now.
 - [x] Comfortable / compact rows — `AppPref.DEVICES_COMPACT`, in Settings › Device list.
-- [x] No-devices onboarding — USB steps, Wi-Fi and another computer (both open Connect), adb server.
+- [x] No-devices onboarding — USB steps, Wi-Fi (opens Connect), another computer (opens the remote servers dialog), adb server.
   The pairing QR stays in the Connect window rather than being drawn here as well.
 - [x] Status bar: version and heap, what's happening or History, refreshed N ago, then count (or
   selected / shown). Version and History highlight on hover; History is a filterable table with

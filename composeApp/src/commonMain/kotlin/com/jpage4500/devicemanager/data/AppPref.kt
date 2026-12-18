@@ -16,9 +16,8 @@ enum class AppPref(val key: String, val defaultValue: Any? = null) {
     // -------------------------------------------------------------
     WINDOW_SIZES("window_sizes"),                           // JSON map of WindowKind name -> "<w>x<h>"
     ADB_SERVER_HOST("adb_server_host", "127.0.0.1"),        // which machine's adb server to read
-    REMOTE_URL("remote_url"),                               // a Device Manager instance's HTTP API
-    REMOTE_TOKEN("remote_token"),                           // its bearer token
-    TRANSPORT("transport"),                                 // which DeviceTransport the app is on
+    REMOTE_URL("remote_url"),                               // no longer set: read once to move it into SAVED_SERVERS
+    REMOTE_TOKEN("remote_token"),                           // no longer set: REMOTE_URL's token, moved with it
     LAST_SERIAL("last_serial"),                             // the device selected when the app closed
     DEVICE_NICKNAMES("device_nicknames"),                   // JSON map of serial -> the name the user gave it
     CUSTOM_COMMANDS("custom_commands"),                     // JSON list of the user's saved shell commands
@@ -52,6 +51,7 @@ enum class AppPref(val key: String, val defaultValue: Any? = null) {
     SCREENSHOT_FOLDER("screenshot_folder"),                 // desktop: where screenshots go; null = DOWNLOAD_FOLDER
     MIRROR_WITH("mirror_with", "SCRCPY"),                   // MirrorWith name: what the Mirror action opens
     SCRCPY_PATH("scrcpy_path"),                             // null = the scrcpy found on PATH
+    ADB_PATH("adb_path"),                                   // desktop: the adb to start the server with; null = the one found on PATH
     SCRCPY_VIDEO_CODEC("scrcpy_video_codec", "h264"),       // --video-codec=
     SCRCPY_EXTRA_ARGS("scrcpy_extra_args"),                 // whitespace-separated flags after the ones below
     SCRIPT_EDITOR("script_editor"),                         // desktop: the app Open in editor uses for a script; null = the OS text editor

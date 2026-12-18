@@ -8,6 +8,7 @@ import com.jpage4500.devicemanager.*
 import com.jpage4500.devicemanager.data.*
 import com.jpage4500.devicemanager.manager.*
 import com.jpage4500.devicemanager.resources.*
+import com.jpage4500.devicemanager.transport.*
 import com.jpage4500.devicemanager.ui.dialog.common.*
 import com.jpage4500.devicemanager.ui.setting.*
 import com.jpage4500.devicemanager.ui.theme.*
@@ -86,11 +87,37 @@ fun AboutBody() {
             color = Colors.secondaryText,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.settingPadding),
         )
+        AdbVersionLine()
     }
 
     if (support) SupportDialog { support = false }
     if (updates) CheckUpdatesDialog { updates = false }
     if (viewLogs) LogFileDialog { viewLogs = false }
+}
+
+/**
+ * the adb server the settings point at: its version, and the binary it runs from — which is how two
+ * adbs on one machine show up. Nothing until that server has answered, or when Settings reads a
+ * Device Manager URL rather than an adb server.
+ */
+@Composable
+private fun AdbVersionLine() {
+    val connection by DeviceManager.settingsConnection.collectAsState()
+    val adb = connection as? AdbServerTransport ?: return
+    val current by adb.status.collectAsState()
+    val status = current ?: return
+    val release = status.release
+    val text = when {
+        release != null -> stringResource(Res.string.about_adb_version, release, status.path.orEmpty())
+        status.protocol != null -> stringResource(Res.string.about_adb_protocol, status.protocol)
+        else -> return
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = Colors.secondaryText,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.settingPadding),
+    )
 }
 
 /**

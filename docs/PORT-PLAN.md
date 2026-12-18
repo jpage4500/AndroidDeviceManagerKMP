@@ -71,7 +71,7 @@ The screen-by-screen detail is in [UI-PORT.md](UI-PORT.md) for the desktop and
    reconnect, disconnect. All are `exec` calls that already work, and the table already raises the
    context click.
 2. **A connection picker on the desktop.** The phone has one — `ConnectPanel` sets a transport
-   through `ServerManager`, over `REMOTE_URL`/`REMOTE_TOKEN` and a saved-server list, see
+   through `ServerManager`'s saved-server list, see
    [MOBILE-UI.md](MOBILE-UI.md). The desktop still starts on `127.0.0.1:5037` with no way to point
    it anywhere else but the settings screen.
 3. **File explorer.** `AdbSync` already lists, stats, pulls and pushes; nothing has a UI on it.

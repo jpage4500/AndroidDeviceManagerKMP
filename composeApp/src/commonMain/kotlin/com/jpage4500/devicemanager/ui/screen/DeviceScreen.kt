@@ -65,6 +65,7 @@ fun DeviceScreen(
     var columnEdit by remember { mutableStateOf<ColumnEdit?>(null) }
     var historyOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var serversOpen by remember { mutableStateOf(false) }
     var dropping by remember { mutableStateOf(false) }
     var chip by remember { mutableStateOf<DeviceFilter>(DeviceChip.ALL) }
     val compact by SettingsManager.getBoolAsState(AppPref.DEVICES_COMPACT)
@@ -181,7 +182,10 @@ fun DeviceScreen(
         )
 
         if (devices.isEmpty()) {
-            DeviceOnboarding(onSettings = { settingsOpen = true }, modifier = Modifier.weight(1f))
+            DeviceOnboarding(
+                onSettings = { settingsOpen = true },
+                onServers = { serversOpen = true },
+                modifier = Modifier.weight(1f))
         } else {
             SelectionBar(
                 selected = selected,
@@ -374,6 +378,8 @@ fun DeviceScreen(
     }
     StatusHistoryDialog(open = historyOpen, onDismiss = { historyOpen = false })
     if (settingsOpen) SettingsDialog(onDismiss = { settingsOpen = false })
+    // here rather than in the onboarding, which leaves the moment a server's devices arrive
+    if (serversOpen) RemoteServersDialog(onDismiss = { serversOpen = false })
 }
 
 /** what the custom column dialog is open on: a column to edit, or a new one to go after [after]. */

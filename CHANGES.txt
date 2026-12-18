@@ -407,3 +407,12 @@
 12/17
 - Devices: a device with no battery, like a Fire TV Cube, no longer shows a battery
 - Devices: ⌘+ or File › Connect Device… opens Connect
+- Connect: the port always starts at 5555 instead of the last one used
+- Connect: a tip under the fields says only a port or a pairing code is needed
+- Settings: restart the adb server from the Connection tab
+- Settings: About shows the running adb server's version and where it's installed
+12/18
+- Settings: removed the Remote Device Manager URL, token and "Reading devices from"
+- Devices: Connect to a computer… opens the remote servers list directly
+- Settings: pick which adb the app uses, and see its version, in the Connection tab
+- Settings: Restart adb server reconnects the wireless devices it dropped

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import com.jpage4500.devicemanager.adb.*
 import com.jpage4500.devicemanager.data.*
 import com.jpage4500.devicemanager.manager.*
 import com.jpage4500.devicemanager.resources.*
@@ -20,6 +21,7 @@ import com.jpage4500.devicemanager.ui.setting.*
 import com.jpage4500.devicemanager.ui.theme.*
 import com.jpage4500.devicemanager.util.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -435,7 +437,6 @@ fun ScrcpyPromptDialog(deviceIds: List<String>, onDismiss: () -> Unit) {
 
 @Composable
 private fun ConnectionTab() {
-    TransportSetting()
     TextSetting(Res.drawable.adb, Res.string.settings_adb_host, AppPref.ADB_SERVER_HOST, onChanged = ::applyTransport)
     TextSetting(
         icon = Res.drawable.network,
@@ -444,15 +445,11 @@ private fun ConnectionTab() {
         inputType = InputType.NUMBER,
         onChanged = ::applyTransport,
     )
-    TextSetting(Res.drawable.device_remote, Res.string.settings_remote_url, AppPref.REMOTE_URL, onChanged = ::applyTransport)
-    TextSetting(
-        icon = Res.drawable.root,
-        label = Res.string.settings_remote_token,
-        pref = AppPref.REMOTE_TOKEN,
-        secret = true,
-        showDivider = false,
-        onChanged = ::applyTransport,
-    )
+    // only a desktop runs an adb of its own, and only it can start a server again once it's killed
+    if (isDesktop) {
+        AdbPathSetting()
+        RestartAdbSetting()
+    }
 
     // the saved servers live in Connect, which is a desktop window; a phone lists them with its devices
     if (isDesktop) {
@@ -540,53 +537,6 @@ private fun <T> ChoiceSetting(
                 onConfirm = select,
             )
         }
-    }
-}
-
-/** which route devices are read over. */
-@Composable
-private fun TransportSetting() {
-    SettingsManager.observePref(AppPref.TRANSPORT)
-    var picking by remember { mutableStateOf(false) }
-    val settings by DeviceManager.settingsConnection.collectAsState()
-
-    SettingItem(
-        icon = Res.drawable.server,
-        labelRes = Res.string.settings_transport,
-        valueText = settings?.label,
-        onClick = { picking = true },
-    )
-
-    if (picking) {
-        OptionsDialog(
-            title = stringResource(Res.string.settings_transport),
-            options = listOf(
-                DialogOption(
-                    data = TransportChoice.AUTO,
-                    icon = Res.drawable.refresh,
-                    textRes = Res.string.settings_transport_auto,
-                    valueRes = Res.string.settings_transport_auto_desc,
-                ),
-                DialogOption(
-                    data = TransportChoice.ADB_SERVER,
-                    icon = Res.drawable.adb,
-                    textRes = Res.string.settings_transport_adb,
-                    valueRes = Res.string.settings_transport_adb_desc,
-                ),
-                DialogOption(
-                    data = TransportChoice.REMOTE,
-                    icon = Res.drawable.device_remote,
-                    textRes = Res.string.settings_transport_remote,
-                    valueRes = Res.string.settings_transport_remote_desc,
-                ),
-            ),
-            selectedValue = SettingsManager.getEnum<TransportChoice>(AppPref.TRANSPORT),
-            onDismiss = { picking = false },
-            onConfirm = {
-                SettingsManager.setEnum(AppPref.TRANSPORT, it)
-                applyTransport()
-            },
-        )
     }
 }
 
@@ -869,6 +819,126 @@ private fun ScrcpyPathSetting() {
         showDivider = false,
         onClick = {},
     )
+}
+
+/**
+ * which adb this app runs — the one picked, or the one found on `PATH` — and under it the version
+ * that binary reports, which is also how anyone can tell the path works.
+ *
+ * picking a different one while a server from another adb is running offers to restart it with the
+ * new one: otherwise the choice would only apply the next time something started a server.
+ */
+@Composable
+private fun AdbPathSetting() {
+    SettingsManager.observePref(AppPref.ADB_PATH)
+    val scope = rememberCoroutineScope()
+    val labelText = stringResource(Res.string.settings_adb_path)
+    val configured = SettingsManager.getString(AppPref.ADB_PATH)?.takeIf { it.isNotBlank() }
+
+    // both off the UI thread: resolving stats a handful of folders, and the version runs adb
+    var checked by remember(configured) { mutableStateOf(false) }
+    var path by remember(configured) { mutableStateOf<String?>(null) }
+    var version by remember(configured) { mutableStateOf<String?>(null) }
+    LaunchedEffect(configured) {
+        withContext(ioDispatcher) {
+            path = AdbServerHost.resolve(configured)
+            version = path?.let { AdbServerHost.version(it) }
+        }
+        checked = true
+    }
+
+    // the server's own binary, as the tracker last read it — what a new pick is compared with
+    val connection by DeviceManager.settingsConnection.collectAsState()
+    val adb = connection as? AdbServerTransport
+    val status by remember(adb) { adb?.status ?: MutableStateFlow(null) }.collectAsState()
+    var switchFrom by remember { mutableStateOf<String?>(null) }
+    var switchTo by remember { mutableStateOf<String?>(null) }
+
+    /** save [picked] (null = back to PATH), then ask to restart if the server runs another adb. */
+    fun choose(picked: String?) {
+        SettingsManager.setString(AppPref.ADB_PATH, picked)
+        val running = status?.path ?: return
+        if (adb?.server?.isLoopback != true) return
+        scope.launch {
+            val other = withContext(ioDispatcher) { AdbServerHost.otherAdb(running) }
+            if (other != null) {
+                switchFrom = running
+                switchTo = other
+            }
+        }
+    }
+
+    val notFound = stringResource(Res.string.settings_scrcpy_not_found)
+    val checking = stringResource(Res.string.settings_scrcpy_checking)
+    SettingItem(
+        icon = Res.drawable.open_folder,
+        labelText = labelText,
+        valueContent = {
+            ClearableValue(
+                text = path ?: if (checked) notFound else checking,
+                onClear = configured?.let { { choose(null) } },
+            )
+        },
+        onClick = {
+            scope.launch { pickLocalFiles(labelText).firstOrNull()?.let { choose(it.path) } }
+        },
+    )
+    SettingItem(
+        icon = Res.drawable.adb,
+        labelRes = Res.string.settings_adb_version,
+        valueText = when {
+            !checked -> checking
+            path == null -> notFound
+            else -> version ?: notFound
+        },
+        onClick = {},
+    )
+
+    val from = switchFrom
+    val to = switchTo
+    if (from != null && to != null) {
+        ConfirmationDialog(
+            title = stringResource(Res.string.settings_adb_switch_title),
+            message = stringResource(Res.string.settings_adb_switch_msg, from, to),
+            icon = Res.drawable.restart,
+            okText = stringResource(Res.string.settings_adb_restart_button),
+            onDismiss = {
+                switchFrom = null
+                switchTo = null
+            },
+            onConfirm = { DeviceManager.restartAdbServer() },
+        )
+    }
+}
+
+/**
+ * kill this computer's adb server and start a new one, after asking — for a server that has stopped
+ * seeing devices that are plugged in. Hidden while the adb host names another machine.
+ */
+@Composable
+private fun RestartAdbSetting() {
+    SettingsManager.observePref(AppPref.ADB_SERVER_HOST)
+    val host = SettingsManager.getStringOrEmpty(AppPref.ADB_SERVER_HOST).ifBlank { "127.0.0.1" }
+    if (!AdbServer(host).isLoopback) return
+    var confirm by remember { mutableStateOf(false) }
+
+    SettingItem(
+        icon = Res.drawable.restart,
+        labelRes = Res.string.settings_adb_restart,
+        valueRes = Res.string.settings_adb_restart_button,
+        onClick = { confirm = true },
+    )
+
+    if (confirm) {
+        ConfirmationDialog(
+            title = stringResource(Res.string.settings_adb_restart_title),
+            message = stringResource(Res.string.settings_adb_restart_msg),
+            icon = Res.drawable.restart,
+            okText = stringResource(Res.string.settings_adb_restart_button),
+            onDismiss = { confirm = false },
+            onConfirm = { DeviceManager.restartAdbServer() },
+        )
+    }
 }
 
 /**

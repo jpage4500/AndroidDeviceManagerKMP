@@ -169,13 +169,15 @@ scrcpy that exits within 1.5 s (a bad flag, a device that went away) toasts its 
 
 | Row | Pref | Default | Swing |
 |---|---|---|---|
-| Reading devices from | `TRANSPORT` | Automatic | — |
 | adb server host / port | `ADB_SERVER_HOST`, `ADB_SERVER_PORT` | 127.0.0.1, 5037 | — |
-| Remote Device Manager URL / token | `REMOTE_URL`, `REMOTE_TOKEN` | blank | — |
+| adb path / adb version *(desktop)* | `ADB_PATH` | the adb on `PATH`; version is what that binary reports | — |
+| Restart adb server *(desktop, loopback host)* | — asks, then kills and restarts it | — | — |
 | REMOTE › Other computers *(desktop)* | — opens Connect | — | Connect to Remote Servers |
 
 Each field applies through `DeviceManager.applySettings()` when its dialog is confirmed — see
-[ADB-TRANSPORTS.md](ADB-TRANSPORTS.md).
+[ADB-TRANSPORTS.md](ADB-TRANSPORTS.md). Another Device Manager is never set here: it is a saved
+server, read alongside the adb server. An older build's `REMOTE_URL`/`REMOTE_TOKEN` are moved into
+the saved servers, connected, by `ServerManager.restore()` at the next start, then cleared.
 
 ### About
 

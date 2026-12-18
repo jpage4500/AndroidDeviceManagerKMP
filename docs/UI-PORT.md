@@ -700,7 +700,8 @@ first and then the remembered ones, newest first. The tick connects or disconnec
 right-click deletes a remembered one. Under it IP, Port and **Code**: a code turns Connect into Pair,
 which looks the pairing port up from the adb server's mDNS (the typed port is the fallback), pairs,
 then connects on the port the device advertises — or the typed one, or any port that address used
-before. A connect adb answers with "failed to authenticate" waits up to a minute for Allow, watched
+before. The line under the fields is centered: a green tip that port and code are alternatives, or
+the last error or progress note in its place. A connect adb answers with "failed to authenticate" waits up to a minute for Allow, watched
 on the live list rather than polled. Nothing else in the window polls: names and states arrive from
 `DeviceManager.devices`. Devices are remembered automatically — anything with a `host:port` serial
 that comes online is added, and stamped with a new Last Connected each time it comes back.

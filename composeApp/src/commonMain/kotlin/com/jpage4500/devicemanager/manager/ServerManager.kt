@@ -86,15 +86,6 @@ object ServerManager {
         log.i("disconnect: $key")
         find(key)?.let { remember(it.copy(connected = false)) }
         DeviceManager.removeConnection(SavedServer.connectionIdOf(key))
-        // the same address left in Settings ▸ Connection would bring it back at the next start, so
-        // a deliberate disconnect clears it — which is what the single-transport version did too
-        if (SettingsManager.getString(AppPref.REMOTE_URL)?.let { SavedServer.keyOf(it) } == key) {
-            SettingsManager.setString(AppPref.REMOTE_URL, null)
-            SettingsManager.setString(AppPref.REMOTE_TOKEN, null)
-            // and put the settings back on what they now describe — an adb server — rather than
-            // leaving this install with no connection of its own at all
-            DeviceManager.applySettings()
-        }
     }
 
     /**
@@ -106,10 +97,43 @@ object ServerManager {
      * time — a desk being off is not the same as being forgotten.
      */
     fun restore() {
+        migrateSettingsRemote()
         val attach = _servers.value.filter { it.connected }
         if (attach.isEmpty()) return
         log.d("restore: ${attach.size} servers")
         scope.launch { attach.forEach { connect(it) } }
+    }
+
+    /**
+     * move a Device Manager URL an older build kept in Settings ▸ Connection into the saved servers,
+     * connected, then clear it.
+     *
+     * Settings used to hold one remote that *replaced* the adb server; a saved server is read
+     * alongside it, which is what the URL was wanted for. Runs at every start and does nothing once
+     * the prefs are empty.
+     */
+    private fun migrateSettingsRemote() {
+        val url = SettingsManager.getString(AppPref.REMOTE_URL)?.trim()?.takeIf { it.isNotEmpty() }
+        if (url != null) {
+            val scheme = if (url.startsWith("https://")) "https://" else ""
+            val address = url.removePrefix("https://").removePrefix("http://").substringBefore('/')
+            val port = address.substringAfterLast(':', "").toIntOrNull()
+            val host = if (port != null) address.substringBeforeLast(':') else address
+            if (host.isNotEmpty()) {
+                val server = SavedServer(
+                    host = scheme + host,
+                    port = port ?: SavedServer.DEFAULT_PORT,
+                    token = SettingsManager.getStringOrEmpty(AppPref.REMOTE_TOKEN),
+                    connected = true,
+                )
+                log.i("migrateSettingsRemote: ${server.key} is a saved server now")
+                remember(find(server.key)?.copy(token = server.token, connected = true) ?: server)
+            }
+        }
+        if (url != null || SettingsManager.getString(AppPref.REMOTE_TOKEN) != null) {
+            SettingsManager.setString(AppPref.REMOTE_URL, null)
+            SettingsManager.setString(AppPref.REMOTE_TOKEN, null)
+        }
     }
 
     /** add or update an entry, keyed on where the server is. */

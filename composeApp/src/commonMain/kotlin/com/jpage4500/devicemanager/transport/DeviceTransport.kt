@@ -20,19 +20,6 @@ import kotlinx.coroutines.flow.*
  * over TCP from anywhere, but a **USB** device is claimed exclusively by whichever adb server is
  * running, and 45 devices on hubs is the workload that matters.
  */
-/**
- * which of the routes above the app is told to take.
- *
- * [AUTO] is what every install starts on and is the behaviour that predates this setting: a remote
- * URL, if one is filled in, otherwise the adb server. The other two are an override, for a desktop
- * that has both configured and wants to switch between them without clearing a field to do it.
- *
- * Stored in `AppPref.TRANSPORT`. It does not add a route — a choice with nothing filled in behind
- * it still falls back to the adb server, since a transport that can't reach anything is worse than
- * the wrong one.
- */
-enum class TransportChoice { AUTO, ADB_SERVER, REMOTE }
-
 interface DeviceTransport {
     /**
      * what this connection *is*, as a URI: `adb://10.0.0.4:5037`, `adm://imac.local:8765`.

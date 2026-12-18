@@ -24,11 +24,11 @@ import org.jetbrains.compose.resources.stringResource
  * what the Devices page shows with nothing connected: the three ways a device gets here.
  *
  * one device looks exactly like many, so this is the only state the page has to explain itself in.
- * Pairing and reaching another computer both happen in the Connect window, which already does them;
- * the cards say how and open it, rather than growing a second pairing flow here.
+ * Pairing happens in the Connect window and reaching another computer in the remote servers dialog,
+ * which already do them; the cards say how and open them, rather than growing a second flow here.
  */
 @Composable
-fun DeviceOnboarding(onSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun DeviceOnboarding(onSettings: () -> Unit, onServers: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(Dimens.cardCorner)
     Column(
         modifier
@@ -88,7 +88,7 @@ fun DeviceOnboarding(onSettings: () -> Unit, modifier: Modifier = Modifier) {
                 subtitle = Res.string.onboard_remote_sub,
                 body = Res.string.onboard_remote_msg,
                 action = Res.string.onboard_remote_button,
-                onAction = { WindowManager.openConnect() },
+                onAction = onServers,
                 modifier = Modifier.weight(1f),
             )
         }

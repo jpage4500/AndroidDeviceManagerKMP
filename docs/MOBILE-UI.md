@@ -186,11 +186,8 @@ description: how this app reaches devices, and at what address
 
 | element | what it is |
 |---|---|
-| "Reading devices from" | `TransportSetting` → an `OptionsDialog` of Automatic / adb server / Device Manager |
 | "adb server host" | `TextSetting` → `TextInputDialog` |
 | "adb server port" | `TextSetting`, numbers only |
-| "Remote Device Manager URL" | `TextSetting` |
-| "Remote token" | `TextSetting`, shown obfuscated |
 
 ### settings ▸ about
 
@@ -260,8 +257,7 @@ Two things had to change first, and both are the load-bearing part of the design
 
 - **A connection is identified by where it goes**, as a URI: `adb://10.0.0.4:5037`,
   `server://imac.local:8765`, `demo://devices`. Derived rather than minted, so the same desk reached
-  twice is one connection — which is also what stops a saved server and a remote URL in Settings
-  showing every device twice. `DeviceTransport.id`.
+  twice is one connection. `DeviceTransport.id`.
 - **A device is identified by its connection *and* its serial**, written `<connection id>/<serial>`
   — `Device.id`. Two desks can each have an `emulator-5554`, and `_devices`, the selection and
   `WindowManager.openOnce` were all keyed on the serial alone. Everything above `DeviceManager` now
@@ -900,8 +896,10 @@ connections that cannot be made.
 to dial a device it has just paired, through the adb server that holds the certificate. See
 ADB-TRANSPORTS.md — pairing attaches nothing on its own, which is a trap worth knowing about.
 
-The prefill rule from the desktop's `ConnectScreen` is worth keeping: open on the **last** address
+The prefill rule from the desktop's `ConnectScreen` is worth keeping: open on the **last** host
 connected to with its final octet selected, so the phone next to the last one is a few keystrokes.
+The port always starts at 5555, not the last one used — wireless debugging picks a new port each
+time it's turned on.
 With a numeric IME.
 
 ### Route 2: pair a device with a QR code — **built**
