@@ -809,7 +809,7 @@ private fun ScrcpyPathSetting() {
         },
     )
     SettingItem(
-        icon = Res.drawable.scrcpy,
+        icon = Res.drawable.phonelink,
         labelRes = Res.string.settings_scrcpy_version,
         valueText = when {
             !checked -> checking

@@ -430,3 +430,4 @@
 - Files: linked and read-only folders show a link or a lock instead of a plain folder
 - Files: the Up button shows an arrow on its folder instead of a plain folder
 - Devices: the selection bar's Files button uses the outlined folder icon
+- Settings: the scrcpy version row uses the new scrcpy icon
