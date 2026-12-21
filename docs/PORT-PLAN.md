@@ -56,7 +56,7 @@ Corrections carried over from jadb, each one already paid for:
 | Settings, files, logs, http | `util/`, `manager/` | Ported from DashboardWeatherKMP — see [APP-SERVICES.md](APP-SERVICES.md) |
 | Device screen | `ui/screen/DeviceScreen.kt`, `ui/components/DataTable.kt` | The desktop's toolbar/table/status bar — see [UI-PORT.md](UI-PORT.md) |
 | Phone device list | `ui/screen/DeviceListScreen.kt` | Two lines a row, tap to open — see [MOBILE-UI.md](MOBILE-UI.md) |
-| Icons | `commonMain/composeResources/drawable/` | All 91 PNGs from the Swing app's `resources/images`, tinted at draw time |
+| Icons | `commonMain/composeResources/drawable/` | PNGs from the Swing app's `resources/images`, plus vector icons drawn where a PNG tints badly; all tinted at draw time |
 
 `RemoteHttpTransport` speaks the Swing app's API — `/api/devices`, `/api/execute`,
 `/api/properties`, `/api/files/list`, `/api/screenshot` with bearer auth — and the desktop now
@@ -71,7 +71,7 @@ The screen-by-screen detail is in [UI-PORT.md](UI-PORT.md) for the desktop and
    reconnect, disconnect. All are `exec` calls that already work, and the table already raises the
    context click.
 2. **A connection picker on the desktop.** The phone has one — `ConnectPanel` sets a transport
-   through `ServerManager`, over `REMOTE_URL`/`REMOTE_TOKEN` and a saved-server list, see
+   through `ServerManager`'s saved-server list, see
    [MOBILE-UI.md](MOBILE-UI.md). The desktop still starts on `127.0.0.1:5037` with no way to point
    it anywhere else but the settings screen.
 3. **File explorer.** `AdbSync` already lists, stats, pulls and pushes; nothing has a UI on it.

@@ -122,17 +122,30 @@ state; an unauthorized device says to accept the prompt instead of its model. **
 in Settings puts them back to one 28dp line, which is what the 45-device rig wants. Selection is the
 row's own tint — no tick boxes.
 
-**Right-click menu** (`DeviceMenu`, shared by List and Icons) — a right-click inside a multi-selection
-acts on the whole selection: the Edit items are left out, since they edit one device, and Copy field /
-Copy line put one line per selected device on the clipboard, in the order shown. ⌘C (Ctrl+C) is
-Copy line for the whole selection, unless the search box has focus.
+**Right-click menu** (`DeviceMenu`, shared by List and Icons) — Edit ›, the two Copy items, then
+what opens a view (Mirror, View Logs, Browse, Device Details, Screenshot), then what acts on the device
+(Commands ›, Install, Restart — which asks first), then Disconnect for a wireless one. Mirror is a submenu (scrcpy /
+Built-in) only where scrcpy can reach a device. Commands › lists the saved commands, then
+`commands.txt`'s under their own headings, then Run command…; the file is read as the submenu opens.
+
+A right-click inside a multi-selection acts on **the whole selection** — every item, not just the
+copies. A heading says how many devices; Edit, Browse and Device Details are left out, since they
+open one device; actions that talk to a device skip any offline ones in the selection. Restart,
+Disconnect, Reconnect and a command run on up to 8 at once and toast one count of the failures
+rather than a toast per device. Copy field / Copy line put one line per selected device on the
+clipboard, in the order shown. ⌘C (Ctrl+C) is Copy line for the whole selection, unless the search
+box has focus. An offline row's menu is the two Copy items, then Reconnect (wireless only) and
+Remove; everything else needs a device to talk to.
 
 **Dropping files** from Finder or Explorer installs an APK and copies anything else (`InstallManager`).
 With several devices selected the drop goes to all of them, wherever it lands; with one or none it
 goes to the row under the pointer, or to the selected device when it's over no row. Whichever devices
 it would reach are ringed while the drag is over the table. The row comes from `DataTable`'s
 `dropAt`/`onDropRow`, fed by `fileDropTarget`'s `onMove` — on desktop the AWT drop point times the
-window's density, the same sum Compose's internal `positionInRoot` does.
+window's density, the same sum Compose's internal `positionInRoot` does. A drop holding an APK asks
+first — naming the device when it's one, counting them when it's several — and the devices are the
+ones it would have reached when it was let go, not wherever the pointer is when Install is clicked.
+A drop with no APK copies straight away.
 
 **Details panel** — opens beside the table from the Details toggle next to List / Icons, which stays
 lit while it's open. It has no action tiles of its own; the selection bar covers them. At its top, a still of
@@ -251,6 +264,10 @@ Two other details worth keeping:
 
 - **Off-screen handling.** Past the right edge the menu is pulled back flush; past the bottom it
   flips to sit *above* the pointer, rather than letting its last item fall off.
+- **Submenus.** `AppMenuScope.Submenu` opens a nested, **non-focusable** `Popup` beside its row,
+  on hover or click — the parent stays the focused layer, so a click outside both dismisses the lot
+  while a click inside the submenu reaches its item. Hovering any other item of the parent closes it.
+  It opens to the right, or folds back over the parent where there's no room.
 - **Focus comes back.** A context menu is a focusable `Popup`, so opening one takes the keyboard away
   from the table and closing it does not hand it back — the arrow keys would silently stop working
   until the next click. Every menu re-requests the table's focus on dismiss, through a
@@ -694,19 +711,22 @@ the drag. The size is recorded even while the window's position is still `Aligne
 position never becomes absolute unless someone drags it, and gating the report on absolute meant a
 window nobody moved never remembered how big it was.
 
-**Connect** (`ConnectScreen`, ⌘C on the Devices page) — the Swing `ConnectDialog`, laid out the same:
+**Connect** (`ConnectScreen`, ⌘C or ⌘+ on the Devices page, or File › Connect Device…) — the Swing `ConnectDialog`, laid out the same:
 a table of every wireless device (✓, Name, IP, Port, Status, Last Connected), the ones connected now
 first and then the remembered ones, newest first. The tick connects or disconnects (with a confirm);
 right-click deletes a remembered one. Under it IP, Port and **Code**: a code turns Connect into Pair,
 which looks the pairing port up from the adb server's mDNS (the typed port is the fallback), pairs,
 then connects on the port the device advertises — or the typed one, or any port that address used
-before. A connect adb answers with "failed to authenticate" waits up to a minute for Allow, watched
+before. The line under the fields is centered: a green tip that port and code are alternatives, or
+the last error or progress note in its place. A connect adb answers with "failed to authenticate" waits up to a minute for Allow, watched
 on the live list rather than polled. Nothing else in the window polls: names and states arrive from
 `DeviceManager.devices`. Devices are remembered automatically — anything with a `host:port` serial
 that comes online is added, and stamped with a new Last Connected each time it comes back.
 
 ⌘C is bound in `AppShell` as a bubbled key event, not a menu-bar shortcut: a text field consumes ⌘C
 for copy before it gets there, and it only fires on Devices because ⌘C means copy on Logs and Files.
+⌘+ is File › Connect Device…'s shortcut, held only while Devices is up (on Logs it's the font size),
+and `AppShell` takes it too: "⌘+" is ⌘⇧= on most layouts, which AWT reports as Equals, not Plus.
 **⌘,** opens Settings the mac way — `Desktop.setPreferencesHandler`, so it is the app menu's own
 Settings… item and works from any window; elsewhere it is File › Settings… on Ctrl+,. Both go through
 `PageManager.openSettings`, which opens the dialog over the window last in front.

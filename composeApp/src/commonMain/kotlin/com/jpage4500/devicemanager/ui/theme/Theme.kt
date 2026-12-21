@@ -439,6 +439,7 @@ object Dimens {
     val menuIconSpacing = 7.dp
     // what makes IntrinsicSize.Max size a menu to its widest item rather than its widest label
     val menuTrailingGap = 24.dp
+    val menuChevronSize = 12.dp
     val menuTextSize: TextUnit @Composable get() = if (LocalCompactUi.current) 17.sp else 13.sp
     /** a heading over a group of items — smaller than the items, the way a section label reads. */
     val menuHeaderSize: TextUnit @Composable get() = if (LocalCompactUi.current) 14.sp else 11.sp

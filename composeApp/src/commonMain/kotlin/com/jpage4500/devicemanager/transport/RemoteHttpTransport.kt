@@ -326,6 +326,8 @@ class RemoteHttpTransport(
                 phone = obj.text("phone"),
                 imei = obj.text("imei"),
                 batteryLevel = obj.text("batteryLevel")?.toIntOrNull(),
+                // absent from the Swing server, whose devices are then taken to have one
+                hasBattery = obj.bool("hasBattery") != false,
                 powerStatus = obj.powerStatus(),
                 freeSpace = obj.text("freeSpace")?.toLongOrNull(),
                 totalSpace = obj.text("totalSpace")?.toLongOrNull(),

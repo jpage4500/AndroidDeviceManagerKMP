@@ -72,10 +72,46 @@ With 45 devices on powered hubs, USB isn't a nice-to-have in this app — it is 
 > it is also what lets Android Studio and the `adb` CLI keep working alongside it.
 
 When nothing is listening on loopback, `AdbServerTransport` runs `adb -P <port> start-server` once
-before it starts tracking (`AdbServerHost`, desktop only; the `adb` is the first one `HostPath`
-finds). Only at the start of a collection — launch, a refresh, a settings change — never from the
+before it starts tracking (`AdbServerHost`, desktop only). The `adb` is the one picked under
+Settings ▸ Connection ▸ **adb path** (`AppPref.ADB_PATH`), else the first one `HostPath` finds.
+`HostPath.apply` puts a picked adb first on `PATH` and in `$ADB` for every program the app runs, so
+scripts and scrcpy use the same binary as the server. Picking a different adb while a server from
+another one is running offers to restart it with the new one. Only at the start of a collection — launch, a refresh, a settings change — never from the
 tracker's retry loop, so a server someone killed on purpose stays down until they ask for a refresh.
 The adb client in `adb/` still never starts anything.
+
+**A server can be running and blind.** On a Mac with devices on hubs, the server sometimes keeps
+answering but stops seeing USB: `adb devices` comes back empty with every phone still plugged in,
+and only `adb kill-server` brings them back. Settings ▸ Connection ▸ **Restart adb server** (desktop,
+loopback host only, after a prompt) does that: `adbKillServer` sends `host:kill` over the socket,
+`DeviceManager.restartAdbServer` waits for the port to close, runs `start-server`, then refreshes.
+It is never automatic. An empty list looks exactly the same when someone unplugs the hub, and a kill
+drops every adb session on the machine, Android Studio's and scrcpy's included.
+
+**A server started from under IntelliJ can't see wireless devices.** Measured 12/18 on macOS 26
+with adb 37.0.1: a server the app started while it ran from IntelliJ listed no mDNS services, even
+minutes later, so wireless devices it had been connected to never came back after a restart. A
+server started from Terminal saw all six services and reconnected both phones within 44 s. A
+process under IntelliJ (its terminal shows `__CFBundleIdentifier=com.jetbrains.intellij`) received
+no multicast packets at all, while unicast TCP to the same phone worked. Starting adb through
+`launchctl submit` from there changed nothing. The installed app is its own bundle and wasn't
+tested. USB devices are unaffected.
+
+So **Restart adb server** brings wireless devices back itself. Before the kill it notes each online
+wireless device's address: a `host:port` serial is one, and an mDNS serial is looked up in the old
+server's `host:mdns:services` (`wirelessAddresses`). After the restart, devices connected by address
+are always dialled with `host:connect`, since adb never reconnects those. mDNS devices are dialled
+only when the new server lists no mDNS services within 5 s. A server whose browse works reconnects
+them itself, and dialling as well would list one phone twice, by name and by address.
+
+**Which adb is running.** Each time the tracker connects, `AdbServerTransport` asks the server
+`host:server-status`, which answers with a protobuf: release, build and the binary's own path
+(`parseServerStatus` reads fields 5, 6 and 7 by hand). A server too old for it falls back to
+`host:version`, whose protocol number has been 41 across every release for years and tells two adbs
+apart not at all. The log gets a line the first time and whenever the answer changes, since a
+change means another adb took over the port. It gets a warning when the server's binary isn't the
+`adb` this app would start (`AdbServerHost.otherAdb`, compared by canonical path), and a line after
+**Restart adb server**. Settings ▸ About shows the version and path under the app's own.
 
 **One list can name a serial twice.** While a USB device re-enumerates, the server can carry the
 old transport as `offline` beside the new one as `device` for a frame. `DeviceManager` keeps one row
@@ -101,15 +137,11 @@ union of what they all report — a desk at the office and a desk at home are tw
 table. A device is identified by its connection and its serial (`Device.id`), because two desks can
 each have an `emulator-5554`. See docs/MOBILE-UI.md for the shape.
 
-What the settings describe is **one** of those connections — the one this install is pointed at by
-default — and it is inferred the same way it always was: a remote URL filled in under Settings ▸
-Connection means the HTTP API, otherwise the adb server at whatever host and port are set. Settings ▸
-Connection ▸ *Reading devices from* overrides that (`AppPref.TRANSPORT`, `TransportChoice`), and the
-only override that changes anything is **adb server**, which ignores a remote URL that is still
-filled in — so a desktop configured for both can switch back without clearing a field to do it.
-`AUTO` is the default and is the behaviour that predates the setting. A choice with nothing behind it
-still falls back to the adb server: a transport that can't reach anything is worse than the wrong
-one.
+What the settings describe is **one** of those connections, this install's own: always the adb
+server at the host and port under Settings ▸ Connection. Another Device Manager is never put in its
+place. An older build had a remote URL and token there that *replaced* the adb server, plus a
+*Reading devices from* choice between the two; both are gone, and a URL still saved is moved into the
+saved servers below, connected, at the next start (`ServerManager.migrateSettingsRemote`).
 
 Saved Device Manager servers are connections **in addition** to that one, connected and disconnected
 from the device list rather than from Settings; `SavedServer.connected` is what brings them back at

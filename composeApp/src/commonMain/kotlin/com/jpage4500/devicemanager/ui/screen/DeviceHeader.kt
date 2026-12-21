@@ -455,7 +455,7 @@ fun SelectionBar(
         BarAction(Res.drawable.mirror, stringResource(Res.string.action_mirror), any, tooltip = stringResource(Res.string.tip_sel_mirror)) { onMirror(ready) }
         BarAction(Res.drawable.screenshot, stringResource(Res.string.action_screenshot), any, tooltip = stringResource(Res.string.tip_sel_screenshot)) { onScreenshot(ready) }
         BarAction(Res.drawable.logs, stringResource(Res.string.sel_logs), any, tooltip = stringResource(Res.string.tip_sel_logs)) { onLogs(ready) }
-        BarAction(Res.drawable.folder, stringResource(Res.string.sel_files), first != null, tooltip = stringResource(Res.string.tip_sel_files)) { first?.let(onFiles) }
+        BarAction(Res.drawable.folder_outline, stringResource(Res.string.sel_files), first != null, tooltip = stringResource(Res.string.tip_sel_files)) { first?.let(onFiles) }
         BarAction(Res.drawable.download, stringResource(Res.string.action_install), any, tooltip = stringResource(Res.string.tip_sel_install), onClick = onInstall)
         BarAction(Res.drawable.keyboard, stringResource(Res.string.sel_type_text), any, tooltip = stringResource(Res.string.tip_sel_type_text), onClick = onInput)
         BarAction(Res.drawable.terminal, stringResource(Res.string.sel_commands), true, tooltip = stringResource(Res.string.tip_sel_commands), onClick = onCommands)

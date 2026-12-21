@@ -404,3 +404,29 @@
 - Devices: one device repeatedly reconnecting no longer re-reads every device each time
 - Devices: a device that disconnects stays in the list as offline for 24 hours
 - Devices: Remove takes every offline device in the selection
+12/17
+- Devices: a device with no battery, like a Fire TV Cube, no longer shows a battery
+- Devices: ⌘+ or File › Connect Device… opens Connect
+- Connect: the port always starts at 5555 instead of the last one used
+- Connect: a tip under the fields says only a port or a pairing code is needed
+- Settings: restart the adb server from the Connection tab
+- Settings: About shows the running adb server's version and where it's installed
+12/18
+- Settings: removed the Remote Device Manager URL, token and "Reading devices from"
+- Devices: Connect to a computer… opens the remote servers list directly
+- Settings: pick which adb the app uses, and see its version, in the Connection tab
+- Settings: Restart adb server reconnects the wireless devices it dropped
+12/21
+- Devices: dropping an APK asks before installing it
+- Devices: right-clicking an offline device offers Copy Field and Copy Line
+- Devices: every right-click action applies to all the selected devices, not just the one clicked
+- Devices: the right-click menu groups Edit, Mirror and Commands into submenus
+- Devices: the right-click Commands submenu lists the commands from commands.txt
+- Settings: Demo Mode no longer has a description under it
+- Devices: Restart from the right-click menu asks before restarting
+- Settings: the Files, scrcpy and Connection tabs have new icons
+- Sidebar: Files uses the outlined folder icon
+- Files: folders use the outlined folder icon throughout
+- Files: linked and read-only folders show a link or a lock instead of a plain folder
+- Files: the Up button shows an arrow on its folder instead of a plain folder
+- Devices: the selection bar's Files button uses the outlined folder icon

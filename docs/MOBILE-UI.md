@@ -186,11 +186,8 @@ description: how this app reaches devices, and at what address
 
 | element | what it is |
 |---|---|
-| "Reading devices from" | `TransportSetting` → an `OptionsDialog` of Automatic / adb server / Device Manager |
 | "adb server host" | `TextSetting` → `TextInputDialog` |
 | "adb server port" | `TextSetting`, numbers only |
-| "Remote Device Manager URL" | `TextSetting` |
-| "Remote token" | `TextSetting`, shown obfuscated |
 
 ### settings ▸ about
 
@@ -260,8 +257,7 @@ Two things had to change first, and both are the load-bearing part of the design
 
 - **A connection is identified by where it goes**, as a URI: `adb://10.0.0.4:5037`,
   `server://imac.local:8765`, `demo://devices`. Derived rather than minted, so the same desk reached
-  twice is one connection — which is also what stops a saved server and a remote URL in Settings
-  showing every device twice. `DeviceTransport.id`.
+  twice is one connection. `DeviceTransport.id`.
 - **A device is identified by its connection *and* its serial**, written `<connection id>/<serial>`
   — `Device.id`. Two desks can each have an `emulator-5554`, and `_devices`, the selection and
   `WindowManager.openOnce` were all keyed on the serial alone. Everything above `DeviceManager` now
@@ -379,6 +375,12 @@ block that just sits there tells nobody anything.
   answer when one of them matches, but they are OEM-worded and a dock may name none of them —
   `status: 2` (CHARGING) or `5` (FULL) is the fallback, and without it the bolt was missing on
   exactly the devices most likely to be on a charger permanently.
+
+  A device with no battery shows no level at all. A Fire TV Cube says `present: false` but still
+  reports `level: 42` (Fire OS sets `ro.boot.fake_battery=42`), so a level from a device that says
+  `present: false` is thrown away, and the next refresh clears the old value instead of keeping it.
+  `Device.hasBattery` records the answer, and `/api/devices` carries it as `"hasBattery": false`
+  for those devices only, so a phone reading a desk does the same.
 
 **Which connection a device came through** is the group it sits in rather than a fourth thing on the
 row: two lines and a battery leave no room for it, and a desk's name is not what anyone scans a list
@@ -894,8 +896,10 @@ connections that cannot be made.
 to dial a device it has just paired, through the adb server that holds the certificate. See
 ADB-TRANSPORTS.md — pairing attaches nothing on its own, which is a trap worth knowing about.
 
-The prefill rule from the desktop's `ConnectScreen` is worth keeping: open on the **last** address
+The prefill rule from the desktop's `ConnectScreen` is worth keeping: open on the **last** host
 connected to with its final octet selected, so the phone next to the last one is a few keystrokes.
+The port always starts at 5555, not the last one used — wireless debugging picks a new port each
+time it's turned on.
 With a numeric IME.
 
 ### Route 2: pair a device with a QR code — **built**

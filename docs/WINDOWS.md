@@ -30,7 +30,7 @@ is behind another one reads as a dead shortcut.
   the app icon; that route is `Desktop.setOpenFileHandler`.
 - **No dialogs.** FileExplorerKMP's `DetachedWindow` is the pattern worth copying if they should be
   movable, real top-level windows rather than in-window overlays.
-- **The menu bar is three menus.** File ▸ New Window ⌘N / Mirror ⌘M / Save Log… ⌘S / Close ⌘W,
+- **The menu bar is three menus.** File ▸ New Window ⌘N / Connect Device… ⌘+ (on Devices only) / Mirror ⌘M / Save Log… ⌘S / Close ⌘W,
   View ▸ Devices ⌘1 to Scripts ⌘6 (the sidebar's pages in order, as they were left), and
   Device ▸ View Logs ⌘L (on Devices only) / Browse Files / Take Screenshot ⌘S / Type Text… ⌘I (the Input page). ⌘F is
   not a menu item: each page with a search box (Devices, Files, Logs) takes it to focus that box.

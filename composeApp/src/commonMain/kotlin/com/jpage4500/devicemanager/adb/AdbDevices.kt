@@ -42,8 +42,15 @@ object AdbDevices {
      * the socket is meant to sit idle for hours between pushes, so there is deliberately no read
      * timeout on it. when the server goes away the flow emits an empty list and reconnects on the
      * [retryMs] timer — a desktop where adb was never started is the normal case, not an error.
+     *
+     * [onConnected] runs each time the tracker is accepted, before the first list: at the start,
+     * and again after every reconnect to a server that went away and came back.
      */
-    fun track(server: AdbServer, retryMs: Long = 3_000): Flow<List<Device>> = channelFlow {
+    fun track(
+        server: AdbServer,
+        retryMs: Long = 3_000,
+        onConnected: suspend () -> Unit = {},
+    ): Flow<List<Device>> = channelFlow {
         while (currentCoroutineContext().isActive) {
             val connection = AdbConnection.openOrNull(server)
             if (connection == null) {
@@ -58,6 +65,7 @@ object AdbDevices {
                         delay(retryMs)
                     }
                     is AdbOutcome.Ok -> {
+                        onConnected()
                         // every frame is the whole list, so nothing has to be merged
                         while (currentCoroutineContext().isActive) {
                             val devices = parseDeviceList(connection.readFrame())
@@ -69,7 +77,7 @@ object AdbDevices {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log.d("track: ${e.message}")
+                log.v("track: ${e.message}")
                 send(emptyList())
                 delay(retryMs)
             } finally {

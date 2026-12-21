@@ -48,7 +48,9 @@ fun ConnectScreen(onClose: () -> Unit) {
 
     val last = remember { WirelessManager.lastAddress() }
     var host by remember { mutableStateOf(TextFieldValue(last?.host ?: DEFAULT_HOST)) }
-    var port by remember { mutableStateOf((last?.port ?: WirelessDevice.DEFAULT_PORT).toString()) }
+    // the port always starts at 5555 rather than the last one used: wireless debugging hands out a
+    // new port each time it's turned on, so the last one is rarely still right
+    var port by remember { mutableStateOf(WirelessDevice.DEFAULT_PORT.toString()) }
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<Note?>(null) }
@@ -262,11 +264,13 @@ fun ConnectScreen(onClose: () -> Unit) {
             )
         }
 
-        // always a line tall, so a message arriving doesn't shove the buttons down
+        // always a line tall, so a message arriving doesn't shove the buttons down; with nothing to
+        // report it says that port and code are alternatives, since both fields look required
         Text(
-            text = note?.text ?: " ",
+            text = note?.text ?: stringResource(Res.string.connect_port_or_code),
             style = MaterialTheme.typography.bodySmall,
-            color = note?.color ?: Colors.secondaryText,
+            color = note?.color ?: Colors.online,
+            textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().padding(top = Dimens.gap),

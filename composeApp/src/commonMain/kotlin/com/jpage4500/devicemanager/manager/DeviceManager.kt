@@ -2,6 +2,7 @@ package com.jpage4500.devicemanager.manager
 
 import com.jpage4500.devicemanager.adb.*
 import com.jpage4500.devicemanager.data.*
+import com.jpage4500.devicemanager.resources.*
 import com.jpage4500.devicemanager.transport.*
 import com.jpage4500.devicemanager.transport.demo.*
 import com.jpage4500.devicemanager.ui.components.*
@@ -49,6 +50,14 @@ object DeviceManager {
     private const val FETCH_LIMIT = 12
 
     private const val HOUR_MS = 60 * 60 * 1000L
+
+    // how long a killed adb server gets to let go of its port; it is usually gone in well under a
+    // second, and start-server against one still listening would do nothing at all
+    private const val KILL_WAIT_MS = 5_000L
+
+    // how long a new server gets to show its mDNS browse works before its wireless devices are dialled
+    // by address; a working one listed every service within half a second when measured
+    private const val BROWSE_WAIT_MS = 5_000L
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
@@ -117,25 +126,15 @@ object DeviceManager {
     private val parked = mutableListOf<DeviceTransport>()
 
     /**
-     * the transport the settings describe.
+     * the adb server the settings describe — this install's own connection.
      *
-     * a remote URL wins when one is set: it is a deliberate choice, where the adb host always has a
-     * default. Read once at startup and again whenever Settings changes it.
+     * always an adb server: another Device Manager is a saved server, added alongside this one from
+     * Connect rather than put in its place (see [ServerManager]).
      */
-    fun transportFromSettings(): DeviceTransport {
-        val remote = SettingsManager.getString(AppPref.REMOTE_URL)?.takeIf { it.isNotBlank() }
-            // an explicit "adb server" ignores a remote URL that's still filled in, rather than
-            // making the user clear the field to get back to adb
-            ?.takeIf { SettingsManager.getEnum<TransportChoice>(AppPref.TRANSPORT) != TransportChoice.ADB_SERVER }
-        return if (remote != null) {
-            RemoteHttpTransport(remote, SettingsManager.getStringOrEmpty(AppPref.REMOTE_TOKEN))
-        } else {
-            AdbServerTransport(
-                host = SettingsManager.getStringOrEmpty(AppPref.ADB_SERVER_HOST).ifBlank { "127.0.0.1" },
-                port = SettingsManager.getInt(AppPref.ADB_SERVER_PORT),
-            )
-        }
-    }
+    fun transportFromSettings(): DeviceTransport = AdbServerTransport(
+        host = SettingsManager.getStringOrEmpty(AppPref.ADB_SERVER_HOST).ifBlank { "127.0.0.1" },
+        port = SettingsManager.getInt(AppPref.ADB_SERVER_PORT),
+    )
 
     /** start reading everything this install is pointed at. safe to call more than once. */
     fun start() {
@@ -155,9 +154,8 @@ object DeviceManager {
     /**
      * point the settings' connection at whatever the settings now say, leaving the rest alone.
      *
-     * The old one is dropped even when the address hasn't changed, because a *token* can change
-     * under the same URL — a duplicate id is otherwise left where it is, which would keep reading
-     * with the credentials that were just replaced.
+     * The old one is dropped even when the address hasn't changed, so Reset all settings and a
+     * re-typed host both end up with a fresh tracker.
      */
     fun applySettings() {
         val next = transportFromSettings()
@@ -263,6 +261,99 @@ object DeviceManager {
         // nothing is cleared first: the merge in [setDevices] keeps what is already known, where
         // blanking the table would cost a frame of empty rows
         _connections.value.forEach { track(it) }
+    }
+
+    private var restartJob: Job? = null
+
+    /**
+     * kill this computer's adb server and start a new one — `adb kill-server` from a button.
+     *
+     * for a server that is running and answering but has stopped seeing USB devices: `adb devices`
+     * comes back empty with every phone still plugged in, and only a new server finds them again.
+     * Seen on a Mac with devices on hubs. Nothing can tell that apart from someone unplugging the
+     * hub, so it is only ever asked for, never done on its own.
+     *
+     * Only the loopback server the settings name: one on another machine could be killed but not
+     * started again from here. Runs on this object's scope so closing Settings mid-restart can't
+     * leave the server killed and never restarted.
+     */
+    fun restartAdbServer() {
+        if (restartJob?.isActive == true) return
+        val server = AdbServer(
+            host = SettingsManager.getStringOrEmpty(AppPref.ADB_SERVER_HOST).ifBlank { "127.0.0.1" },
+            port = SettingsManager.getInt(AppPref.ADB_SERVER_PORT),
+        )
+        if (!server.isLoopback) return
+        restartJob = scope.launch {
+            log.i("restartAdbServer: $server")
+            ToastManager.showToast(Res.string.adb_restart_started)
+            // asked before the kill, while the old server can still say where they are
+            val wireless = wirelessOn(server)
+            // a server that wasn't running is fine — there is just nothing to stop
+            adbKillServer(server).errorOrNull()?.let { log.d("restartAdbServer: kill: ${it.message}") }
+            // the OKAY comes before the exit, so wait for the port to close
+            val stopped = withTimeoutOrNull(KILL_WAIT_MS) {
+                while (AdbConnection.openOrNull(server)?.also { it.close() } != null) delay(100)
+            } != null
+            if (!stopped) {
+                log.e("restartAdbServer: still running after ${KILL_WAIT_MS}ms")
+                ToastManager.showToast(Res.string.adb_restart_stuck, success = false)
+                return@launch
+            }
+            val started = AdbServerHost.start(server)
+            // logged here as well as by the tracker, which stays quiet when the version is the same
+            if (started) adbServerStatus(server).valueOrNull()?.let { log.i("restartAdbServer: now $it") }
+            // the trackers' sockets died with the old server, and a tracker never reconnects by itself
+            refresh()
+            if (started) {
+                ToastManager.showToast(Res.string.adb_restart_done, success = true)
+            } else {
+                ToastManager.showToast(Res.string.adb_restart_failed, success = false)
+            }
+            if (started && wireless.isNotEmpty()) reconnectWireless(server, wireless)
+        }
+    }
+
+    /** every online wireless device [server] has, with the address it can be dialled at again. */
+    private suspend fun wirelessOn(server: AdbServer): List<WirelessAddress> {
+        val serials = AdbDevices.list(server).valueOrNull().orEmpty()
+            .filter { it.isOnline && (it.isWireless || it.serial.contains("._adb")) }
+            .map { it.serial }
+        if (serials.isEmpty()) return emptyList()
+        val services = adbMdnsServices(server).valueOrNull().orEmpty()
+        val found = wirelessAddresses(serials, services)
+        log.d("wirelessOn: ${found.size} of ${serials.size} wireless devices have an address")
+        return found
+    }
+
+    /**
+     * dial [wireless] again on a new server — the devices a restart dropped.
+     *
+     * adb never reconnects a device connected by address, so those are always dialled. One it found
+     * over mDNS it reconnects by itself, as long as its browse works — and dialling it as well would
+     * list the phone twice, once by name and once by address. So those are dialled only when the new
+     * server lists no mDNS services at all: measured 12/18, a server started while this app ran from
+     * IntelliJ saw none for minutes and never brought a wireless phone back.
+     */
+    private suspend fun reconnectWireless(server: AdbServer, wireless: List<WirelessAddress>) {
+        val canBrowse = wireless.none { it.viaMdns } || withTimeoutOrNull(BROWSE_WAIT_MS) {
+            while (adbMdnsServices(server).valueOrNull().isNullOrBlank()) delay(500)
+        } != null
+        val dial = wireless.filter { !it.viaMdns || !canBrowse }
+        if (dial.isEmpty()) return
+        if (!canBrowse) log.w("reconnectWireless: the new server sees no mDNS services, dialling by address")
+        var connected = 0
+        dial.forEach { address ->
+            when (val outcome = adbConnect(server, address.host, address.port)) {
+                is AdbOutcome.Ok -> {
+                    connected++
+                    log.i("reconnectWireless: ${address.serial} at ${address.host}:${address.port}: ${outcome.value}")
+                }
+                is AdbOutcome.Err ->
+                    log.w("reconnectWireless: ${address.serial} at ${address.host}:${address.port}: ${outcome.message}")
+            }
+        }
+        if (connected > 0) ToastManager.showToast(Res.string.adb_restart_reconnected, connected, success = true)
     }
 
     /**
@@ -399,12 +490,12 @@ object DeviceManager {
             val was = old[device.serial]
             when {
                 was == null || (!was.isOnline && device.isOnline) -> {
-                    log.i("announceChanges: ${device.serial}: ${was?.state?.label ?: "new"} -> ${device.state.label}")
+                    log.d("announceChanges: ${device.serial}: ${was?.state?.label ?: "new"} -> ${device.state.label}")
                     if (device.isOnline) StatusManager.post("${device.displayName} connected")
                     else StatusManager.post("${device.displayName} ${device.state.label}")
                 }
                 was.isOnline && !device.isOnline -> {
-                    log.i("announceChanges: ${device.serial}: ${was.state.label} -> ${device.state.label}")
+                    log.d("announceChanges: ${device.serial}: ${was.state.label} -> ${device.state.label}")
                     StatusManager.post("${was.displayName} offline")
                 }
             }
@@ -412,7 +503,7 @@ object DeviceManager {
         for (device in before) {
             // a row already kept as gone has nothing new to say
             if (device.serial in new || device.goneSinceMs != null) continue
-            log.i("announceChanges: ${device.serial}: ${device.state.label} -> gone")
+            log.d("announceChanges: ${device.serial}: ${device.state.label} -> gone")
             // one that was already offline stays on screen as offline, so nothing visible changed —
             // and a device flapping between offline and gone would otherwise post every second
             if (device.isOnline) StatusManager.post("${device.displayName} disconnected")
@@ -613,6 +704,7 @@ object DeviceManager {
                 phone = existing.phone,
                 imei = existing.imei,
                 batteryLevel = existing.batteryLevel,
+                hasBattery = existing.hasBattery,
                 powerStatus = existing.powerStatus,
                 freeSpace = existing.freeSpace,
                 totalSpace = existing.totalSpace,
@@ -741,7 +833,9 @@ object DeviceManager {
                 // was true when it was read, and an empty cell reads as "unknown" instead of "stale"
                 freeSpace = disk.freeBytes ?: row.freeSpace,
                 totalSpace = disk.totalBytes ?: row.totalSpace,
-                batteryLevel = battery.level ?: row.batteryLevel,
+                // ..except a device that says it has no battery, whose last value was never true
+                batteryLevel = if (battery.hasBattery) battery.level ?: row.batteryLevel else null,
+                hasBattery = battery.hasBattery,
                 powerStatus = battery.powerStatus,
                 bootTimeMs = bootTimeMs ?: row.bootTimeMs,
                 isBooted = booted,

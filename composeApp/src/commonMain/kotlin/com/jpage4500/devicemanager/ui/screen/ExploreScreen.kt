@@ -528,9 +528,9 @@ private fun FileCell(file: DeviceFile, column: FileColumn, listable: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         AppIcon(
             res = when {
-                file.isSymlink && file.isDirectory -> Res.drawable.folder_link
-                file.isDirectory && !listable -> Res.drawable.folder_readonly
-                file.isDirectory -> Res.drawable.folder
+                file.isSymlink && file.isDirectory -> Res.drawable.folder_link_outline
+                file.isDirectory && !listable -> Res.drawable.folder_readonly_outline
+                file.isDirectory -> Res.drawable.folder_outline
                 file.isSymlink -> Res.drawable.file_link
                 file.isApk -> Res.drawable.file_apk
                 file.extension in IMAGES -> Res.drawable.screenshot
@@ -717,7 +717,7 @@ private fun PathBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.liveDot),
     ) {
-        PathBarButton(Res.drawable.folder_up, stringResource(Res.string.files_up), enabled = path != "/", onClick = onUp)
+        PathBarButton(Res.drawable.folder_up_outline, stringResource(Res.string.files_up), enabled = path != "/", onClick = onUp)
         Box(Modifier.weight(1f)) {
             if (edit.editing) {
                 PathField(edit, suggestions, onGo)
@@ -813,7 +813,7 @@ private fun PathField(edit: PathEdit, suggestions: List<String>, onGo: (String) 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.liveDot),
     ) {
-        AppIcon(Res.drawable.folder, size = Dimens.icon, tint = Colors.accent)
+        AppIcon(Res.drawable.folder_outline, size = Dimens.icon, tint = Colors.accent)
         BasicTextField(
             value = edit.text,
             onValueChange = edit::type,
@@ -884,7 +884,7 @@ private fun PathSuggestions(edit: PathEdit, suggestions: List<String>, onGo: (St
                         .padding(horizontal = Dimens.menuTextPadding),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppIcon(Res.drawable.folder, size = Dimens.icon, tint = if (on) Colors.menuHighlightText else Colors.accent)
+                    AppIcon(Res.drawable.folder_outline, size = Dimens.icon, tint = if (on) Colors.menuHighlightText else Colors.accent)
                     Spacer(Modifier.width(Dimens.gap))
                     Text(
                         buildAnnotatedString {
@@ -953,7 +953,7 @@ private val PLACES = listOf(
     Place(Res.string.files_place_download, Res.drawable.download, "/sdcard/Download"),
     Place(Res.string.files_place_camera, Res.drawable.screenshot, "/sdcard/DCIM/Camera"),
     Place(Res.string.files_place_screenshots, Res.drawable.screenshot, "/sdcard/Pictures/Screenshots"),
-    Place(Res.string.files_place_pictures, Res.drawable.folder, "/sdcard/Pictures"),
+    Place(Res.string.files_place_pictures, Res.drawable.folder_outline, "/sdcard/Pictures"),
     Place(Res.string.files_place_app_data, Res.drawable.android, "/sdcard/Android/data"),
 )
 

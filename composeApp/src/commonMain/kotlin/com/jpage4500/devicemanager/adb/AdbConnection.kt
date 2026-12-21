@@ -63,6 +63,12 @@ class AdbConnection private constructor(private val stream: AdbStream) {
         return readAscii(length)
     }
 
+    /** the same framing as [readFrame], for a payload that isn't text — a protobuf. */
+    suspend fun readFrameBytes(): ByteArray {
+        val length = readAscii(4).toInt(16)
+        return stream.readFully(length)
+    }
+
     /** send and check in one step, which is what every caller wants. */
     suspend fun request(command: String): AdbOutcome<Unit> = try {
         send(command)

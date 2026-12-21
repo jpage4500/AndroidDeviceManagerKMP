@@ -307,6 +307,8 @@ internal object ShareApi {
         device.freeSpace?.let { put("freeSpace", it) }
         device.totalSpace?.let { put("totalSpace", it) }
         device.batteryLevel?.let { put("batteryLevel", it) }
+        // written only when false, so the shape stays the Swing app's for every device that has one
+        if (!device.hasBattery) put("hasBattery", false)
         put("powerStatus", swingPowerStatus(device.powerStatus))
         putText("model", device.model)
         putText("os", device.os)
