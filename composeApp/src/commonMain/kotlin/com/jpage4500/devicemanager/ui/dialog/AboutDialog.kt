@@ -65,7 +65,6 @@ fun AboutBody() {
             SettingSwitchItem(
                 icon = Res.drawable.android,
                 labelRes = Res.string.about_demo,
-                descRes = Res.string.about_demo_desc,
                 checked = demo,
                 onCheckedChange = {
                     SettingsManager.setBoolean(AppPref.DEMO_MODE, it)

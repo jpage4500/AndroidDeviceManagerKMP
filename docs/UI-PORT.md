@@ -122,10 +122,20 @@ state; an unauthorized device says to accept the prompt instead of its model. **
 in Settings puts them back to one 28dp line, which is what the 45-device rig wants. Selection is the
 row's own tint — no tick boxes.
 
-**Right-click menu** (`DeviceMenu`, shared by List and Icons) — a right-click inside a multi-selection
-acts on the whole selection: the Edit items are left out, since they edit one device, and Copy field /
-Copy line put one line per selected device on the clipboard, in the order shown. ⌘C (Ctrl+C) is
-Copy line for the whole selection, unless the search box has focus.
+**Right-click menu** (`DeviceMenu`, shared by List and Icons) — Edit ›, the two Copy items, then
+what opens a view (Mirror, View Logs, Browse, Device Details, Screenshot), then what acts on the device
+(Commands ›, Install, Restart — which asks first), then Disconnect for a wireless one. Mirror is a submenu (scrcpy /
+Built-in) only where scrcpy can reach a device. Commands › lists the saved commands, then
+`commands.txt`'s under their own headings, then Run command…; the file is read as the submenu opens.
+
+A right-click inside a multi-selection acts on **the whole selection** — every item, not just the
+copies. A heading says how many devices; Edit, Browse and Device Details are left out, since they
+open one device; actions that talk to a device skip any offline ones in the selection. Restart,
+Disconnect, Reconnect and a command run on up to 8 at once and toast one count of the failures
+rather than a toast per device. Copy field / Copy line put one line per selected device on the
+clipboard, in the order shown. ⌘C (Ctrl+C) is Copy line for the whole selection, unless the search
+box has focus. An offline row's menu is the two Copy items, then Reconnect (wireless only) and
+Remove; everything else needs a device to talk to.
 
 **Dropping files** from Finder or Explorer installs an APK and copies anything else (`InstallManager`).
 With several devices selected the drop goes to all of them, wherever it lands; with one or none it
@@ -254,6 +264,10 @@ Two other details worth keeping:
 
 - **Off-screen handling.** Past the right edge the menu is pulled back flush; past the bottom it
   flips to sit *above* the pointer, rather than letting its last item fall off.
+- **Submenus.** `AppMenuScope.Submenu` opens a nested, **non-focusable** `Popup` beside its row,
+  on hover or click — the parent stays the focused layer, so a click outside both dismisses the lot
+  while a click inside the submenu reaches its item. Hovering any other item of the parent closes it.
+  It opens to the right, or folds back over the parent where there's no room.
 - **Focus comes back.** A context menu is a focusable `Popup`, so opening one takes the keyboard away
   from the table and closing it does not hand it back — the arrow keys would silently stop working
   until the next click. Every menu re-requests the table's focus on dismiss, through a

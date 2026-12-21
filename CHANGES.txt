@@ -418,3 +418,9 @@
 - Settings: Restart adb server reconnects the wireless devices it dropped
 12/21
 - Devices: dropping an APK asks before installing it
+- Devices: right-clicking an offline device offers Copy Field and Copy Line
+- Devices: every right-click action applies to all the selected devices, not just the one clicked
+- Devices: the right-click menu groups Edit, Mirror and Commands into submenus
+- Devices: the right-click Commands submenu lists the commands from commands.txt
+- Settings: Demo Mode no longer has a description under it
+- Devices: Restart from the right-click menu asks before restarting

@@ -326,7 +326,16 @@
     <string name="reconnect">Reconnect</string>
     <string name="remove">Remove</string>
     <string name="restart">Restart</string>
+    <string name="restart_confirm_title_many">Restart devices</string>
+    <string name="restart_confirm_many">Restart %1$d devices? Anything running on them stops.</string>
     <string name="disconnect">Disconnect</string>
+    <string name="menu_edit">Edit</string>
+    <string name="menu_edit_name">Device Name…</string>
+    <string name="menu_edit_phone">Phone Number…</string>
+    <string name="menu_edit_custom_1">Custom 1…</string>
+    <string name="menu_edit_custom_2">Custom 2…</string>
+    <string name="menu_commands">Commands</string>
+    <string name="menu_failed_on">%1$s failed on %2$d of %3$d devices</string>
 
     <string name="device_details">Device Details</string>
     <string name="history">History</string>
@@ -852,8 +861,8 @@
     <string name="menu_type_text">Type Text…</string>
     <string name="menu_run_command">Run command…</string>
     <string name="menu_mirror_device">Mirror Selected Device</string>
-    <string name="menu_mirror_scrcpy">Mirror (scrcpy)</string>
-    <string name="menu_mirror_builtin">Mirror (built-in)</string>
+    <string name="menu_mirror_scrcpy">scrcpy</string>
+    <string name="menu_mirror_builtin">Built-in</string>
     <string name="menu_new_window">New Window</string>
     <string name="menu_connect">Connect Device…</string>
     <string name="menu_settings">Settings…</string>
@@ -881,7 +890,6 @@
     <string name="about_open">Open</string>
     <string name="about_debug">Debug Mode</string>
     <string name="about_demo">Demo Mode</string>
-    <string name="about_demo_desc">Shows 40 made-up devices in place of real ones, for screenshots. Local builds only.</string>
     <string name="about_view_logs">View Logs</string>
     <string name="about_adb_version">adb %1$s  ·  %2$s</string>
     <string name="about_adb_protocol">adb protocol %1$d</string>

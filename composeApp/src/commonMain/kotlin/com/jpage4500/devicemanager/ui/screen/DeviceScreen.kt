@@ -25,6 +25,7 @@ import com.jpage4500.devicemanager.ui.dialog.*
 import com.jpage4500.devicemanager.ui.theme.*
 import com.jpage4500.devicemanager.util.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.*
 import androidx.compose.foundation.text.selection.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -68,7 +69,7 @@ fun DeviceScreen(
     var settingsOpen by remember { mutableStateOf(false) }
     var serversOpen by remember { mutableStateOf(false) }
     var dropping by remember { mutableStateOf(false) }
-    var installConfirm by remember { mutableStateOf<ConfirmRequest?>(null) }
+    var confirm by remember { mutableStateOf<ConfirmRequest?>(null) }
     var chip by remember { mutableStateOf<DeviceFilter>(DeviceChip.ALL) }
     val compact by SettingsManager.getBoolAsState(AppPref.DEVICES_COMPACT)
     // two-line rows already show the model under the name, so a Model column would say it twice
@@ -236,7 +237,7 @@ fun DeviceScreen(
                                     val one = ids.singleOrNull()?.let { id -> devices.firstOrNull { it.id == id } }
                                     val message = if (one != null) getString(Res.string.install_confirm_one, names, one.displayName)
                                     else getString(Res.string.install_confirm_many, names, ids.size)
-                                    installConfirm = ConfirmRequest(
+                                    confirm = ConfirmRequest(
                                         title = getString(Res.string.install_confirm_title),
                                         message = message,
                                         okText = getString(Res.string.action_install),
@@ -269,6 +270,7 @@ fun DeviceScreen(
                                     column = null,
                                     onCopy = copyToClipboard,
                                     onEdit = { input = it },
+                                    onConfirm = { confirm = it },
                                     onAction = { action -> scope.launch { action() } },
                                 )
                             },
@@ -313,6 +315,7 @@ fun DeviceScreen(
                                     column = column,
                                     onCopy = copyToClipboard,
                                     onEdit = { input = it },
+                                    onConfirm = { confirm = it },
                                     onAction = { action -> scope.launch { action() } },
                                 )
                             },
@@ -384,7 +387,7 @@ fun DeviceScreen(
     }
 
     InputDialog(input) { input = null }
-    ConfirmDialog(installConfirm) { installConfirm = null }
+    ConfirmDialog(confirm) { confirm = null }
     columnEdit?.let { edit ->
         CustomColumnDialog(
             original = edit.original,
@@ -474,15 +477,19 @@ private fun Device.subtitle(): String = when {
 /**
  * what a right-click on a device row offers.
  *
- * the same shape as the Swing app's: edit what can be edited, copy, then the actions, then the
- * wireless-only ones. An offline device gets Reconnect and Remove and nothing else — everything
- * above needs a device to talk to.
+ * Copy, then what opens a view of the device, then what does something to it, then the
+ * wireless-only Disconnect. Edit, Mirror (when scrcpy can reach the device) and Commands are
+ * submenus, which is what keeps the menu one screen tall however many commands are saved. An offline
+ * device gets the copies, Reconnect and Remove and nothing else — everything else needs a device to
+ * talk to, and copying is how its serial gets out of the table.
  *
  * [column] is the one the click landed on, which is what "Copy Field" means by *field* — the Swing
  * menu copies the cell you right-clicked, not the row's name.
  *
- * [targets] is the multi-selection the click landed in, or just [device]. With more than one, the
- * Edit items go (they edit one device) and the copies take one line per device.
+ * [targets] is the multi-selection the click landed in, or just [device], and **every action goes to
+ * all of it** — the online ones, for the actions that need a device to talk to. With more than one,
+ * a heading says how many, the items that open one device's page (Edit, Browse, Device Details) go,
+ * and the copies take one line per device.
  */
 @Composable
 private fun AppMenuScope.DeviceMenu(
@@ -491,94 +498,177 @@ private fun AppMenuScope.DeviceMenu(
     column: TableColumn?,
     onCopy: (String) -> Unit,
     onEdit: (InputRequest) -> Unit,
+    onConfirm: (ConfirmRequest) -> Unit,
     onAction: (suspend () -> Unit) -> Unit,
 ) {
     val deviceId = device.id
     val installMenuTitle = stringResource(Res.string.install_title)
+    val many = targets.size > 1
+    if (many) Header(pluralStringResource(Res.plurals.device_count, targets.size, targets.size))
 
     if (!device.isOnline) {
-        if (device.isWireless) {
-            Item(stringResource(Res.string.reconnect)) {
-                onAction { DeviceManager.reconnect(deviceId).toast() }
-            }
-        }
+        CopyItems(targets, column, onCopy)
+        Separator()
         // every offline device in the selection, not just the one under the pointer
-        Item(stringResource(Res.string.remove)) {
-            DeviceManager.remove((targets + device).filterNot { it.isOnline }.map { it.id })
+        val offline = (targets + device).distinctBy { it.id }.filterNot { it.isOnline }
+        val wireless = offline.filter { it.isWireless }
+        if (wireless.isNotEmpty()) {
+            val label = stringResource(Res.string.reconnect)
+            Item(label) { onAction { runOnEach(wireless.map { it.id }, label) { DeviceManager.reconnect(it) } } }
         }
+        Item(stringResource(Res.string.remove)) { DeviceManager.remove(offline.map { it.id }) }
         return
     }
 
-    val many = targets.size > 1
+    // an offline device caught up in the selection has nothing to talk to — copying still takes it
+    val ids = targets.filter { it.isOnline }.map { it.id }.ifEmpty { listOf(deviceId) }
+
+    if (!many) {
+        Submenu(stringResource(Res.string.menu_edit)) { EditItems(device, onEdit, onAction) }
+        Separator()
+    }
+
+    CopyItems(targets, column, onCopy)
+    Separator()
+
+    // both mirrors where scrcpy can reach a device, whatever Settings › Mirror opens says
+    if (ids.any { MirrorLauncher.canScrcpy(it) }) {
+        Submenu(stringResource(Res.string.action_mirror)) {
+            Item(stringResource(Res.string.menu_mirror_scrcpy)) { MirrorLauncher.mirror(ids, MirrorWith.SCRCPY) }
+            Item(stringResource(Res.string.menu_mirror_builtin)) { MirrorLauncher.mirror(ids, MirrorWith.BUILT_IN) }
+        }
+    } else {
+        Item(stringResource(Res.string.action_mirror)) { MirrorLauncher.mirror(ids) }
+    }
+    Item(stringResource(Res.string.action_view_logs)) { PageManager.openLogs(ids) }
+    if (!many) {
+        Item(stringResource(Res.string.action_browse)) { WindowManager.openFiles(deviceId) }
+        Item(stringResource(Res.string.device_details)) { PageManager.openDetails(deviceId) }
+    }
+    Item(stringResource(Res.string.action_screenshot)) {
+        // one after another, as the selection bar's Screenshot does: each save toasts its own file
+        onAction { targets.filter { it.id in ids }.forEach { DeviceManager.saveScreenshot(it) } }
+    }
+    Separator()
+
+    Submenu(stringResource(Res.string.menu_commands)) { CommandItems(ids, onAction) }
+    Item(stringResource(Res.string.action_install)) {
+        onAction {
+            val files = pickLocalFiles(installMenuTitle, extensions = listOf("apk"))
+            if (files.isNotEmpty()) InstallManager.send(ids, files)
+        }
+    }
+    // asked first: a misclick would stop whatever is running, on every selected device at once
+    val restart = stringResource(Res.string.restart)
+    val restartTitle = stringResource(if (ids.size > 1) Res.string.restart_confirm_title_many else Res.string.sheet_restart_title)
+    val restartMessage = if (ids.size > 1) stringResource(Res.string.restart_confirm_many, ids.size)
+    else stringResource(Res.string.sheet_restart_msg, device.displayName)
+    Item(restart) {
+        onConfirm(ConfirmRequest(restartTitle, restartMessage, okText = restart) {
+            onAction { runOnEach(ids, restart) { DeviceManager.reboot(it) } }
+        })
+    }
+
+    val wireless = targets.filter { it.isWireless && it.id in ids }.map { it.id }
+    if (wireless.isNotEmpty()) {
+        Separator()
+        val disconnect = stringResource(Res.string.disconnect)
+        Item(disconnect) { onAction { runOnEach(wireless, disconnect) { DeviceManager.disconnect(it) } } }
+    }
+}
+
+/** the Edit submenu: the name and the three custom fields, each in its own input dialog. */
+@Composable
+private fun AppMenuScope.EditItems(
+    device: Device,
+    onEdit: (InputRequest) -> Unit,
+    onAction: (suspend () -> Unit) -> Unit,
+) {
+    val deviceId = device.id
+    // the dialog keeps the long title: it has no menu above it to say what is being edited
     val editName = stringResource(Res.string.edit_name)
     val editPhone = stringResource(Res.string.edit_phone)
     val editCustom1 = stringResource(Res.string.edit_custom_1)
     val editCustom2 = stringResource(Res.string.edit_custom_2)
 
-    if (!many) {
-        Item(editName) {
-            onEdit(InputRequest(editName, device.nickname.orEmpty()) { name ->
-                onAction { DeviceManager.setNickname(deviceId, name).toast() }
-            })
-        }
-        Item(editPhone) {
-            onEdit(InputRequest(editPhone, device.customProperty(Device.CUST_PROP_PHONE).orEmpty()) { value ->
-                onAction { DeviceManager.setCustomProperty(deviceId, Device.CUST_PROP_PHONE, value).toast() }
-            })
-        }
-        Item(editCustom1) {
-            onEdit(InputRequest(editCustom1, device.customProperty(Device.CUST_PROP_1).orEmpty()) { value ->
-                onAction { DeviceManager.setCustomProperty(deviceId, Device.CUST_PROP_1, value).toast() }
-            })
-        }
-        Item(editCustom2) {
-            onEdit(InputRequest(editCustom2, device.customProperty(Device.CUST_PROP_2).orEmpty()) { value ->
-                onAction { DeviceManager.setCustomProperty(deviceId, Device.CUST_PROP_2, value).toast() }
-            })
+    Item(stringResource(Res.string.menu_edit_name)) {
+        onEdit(InputRequest(editName, device.nickname.orEmpty()) { name ->
+            onAction { DeviceManager.setNickname(deviceId, name).toast() }
+        })
+    }
+    Item(stringResource(Res.string.menu_edit_phone)) {
+        onEdit(InputRequest(editPhone, device.customProperty(Device.CUST_PROP_PHONE).orEmpty()) { value ->
+            onAction { DeviceManager.setCustomProperty(deviceId, Device.CUST_PROP_PHONE, value).toast() }
+        })
+    }
+    Item(stringResource(Res.string.menu_edit_custom_1)) {
+        onEdit(InputRequest(editCustom1, device.customProperty(Device.CUST_PROP_1).orEmpty()) { value ->
+            onAction { DeviceManager.setCustomProperty(deviceId, Device.CUST_PROP_1, value).toast() }
+        })
+    }
+    Item(stringResource(Res.string.menu_edit_custom_2)) {
+        onEdit(InputRequest(editCustom2, device.customProperty(Device.CUST_PROP_2).orEmpty()) { value ->
+            onAction { DeviceManager.setCustomProperty(deviceId, Device.CUST_PROP_2, value).toast() }
+        })
+    }
+}
+
+/**
+ * the Commands submenu: the saved commands, then `commands.txt`'s, each run on every one of [ids] —
+ * then Run command…, which opens the Commands page with them chosen.
+ *
+ * `commands.txt` is read as the submenu opens, the way the Commands page reads it: a right-click
+ * that never goes near this costs no file read.
+ */
+@Composable
+private fun AppMenuScope.CommandItems(ids: List<String>, onAction: (suspend () -> Unit) -> Unit) {
+    val saved by CommandStore.commands.collectAsState()
+    val fromFile by produceState(emptyList<CustomCommand>()) { value = CommandStore.fromFile() }
+
+    @Composable
+    fun Group(title: String, commands: List<CustomCommand>) {
+        if (commands.isEmpty()) return
+        Header(title)
+        commands.forEach { entry ->
+            Item(entry.name) {
+                onAction { runOnEach(ids, entry.name) { DeviceManager.runCommand(it, entry.command, entry.name + " on") } }
+            }
         }
         Separator()
     }
+    Group(stringResource(Res.string.commands_saved), saved)
+    Group(stringResource(Res.string.commands_file), fromFile)
+    Item(stringResource(Res.string.menu_run_command)) { PageManager.openCommands(ids) }
+}
 
+// devices a menu action works on at once — the same cap as Commands and Scripts, for the same USB hubs
+private val menuGate = Semaphore(8)
+
+/**
+ * run [action] on each of [ids], a few at a time, and say what failed: the device's own error for
+ * one, a count for several — one toast per device would bury each other at 45.
+ */
+private suspend fun <T> runOnEach(ids: List<String>, label: String, action: suspend (String) -> Result<T>) {
+    ids.singleOrNull()?.let { id ->
+        action(id).toast()
+        return
+    }
+    val results = coroutineScope { ids.map { id -> async { menuGate.withPermit { action(id) } } }.awaitAll() }
+    val failed = results.count { it.isFailure }
+    if (failed > 0) ToastManager.showToast(getString(Res.string.menu_failed_on, label, failed, ids.size), success = false)
+}
+
+/** Copy Field and Copy Line, one line per device in [targets]. */
+@Composable
+private fun AppMenuScope.CopyItems(
+    targets: List<Device>,
+    column: TableColumn?,
+    onCopy: (String) -> Unit,
+) {
     Item(stringResource(Res.string.copy_field)) {
         onCopy(targets.joinToString("\n") { column?.text(it) ?: it.displayName })
     }
     Item(stringResource(Res.string.copy_line), shortcut = "⌘C") { onCopy(targets.joinToString("\n") { it.asLine() }) }
-    Separator()
-
-    Item(stringResource(Res.string.device_details)) { PageManager.openDetails(deviceId) }
-    Item(stringResource(Res.string.action_browse)) { WindowManager.openFiles(deviceId) }
-    Item(stringResource(Res.string.action_view_logs)) { WindowManager.openLogs(deviceId) }
-    // both mirrors where scrcpy can reach the device, whatever Settings › Mirror opens says
-    if (MirrorLauncher.canScrcpy(deviceId)) {
-        Item(stringResource(Res.string.menu_mirror_scrcpy)) { MirrorLauncher.mirror(deviceId, MirrorWith.SCRCPY) }
-        Item(stringResource(Res.string.menu_mirror_builtin)) { MirrorLauncher.mirror(deviceId, MirrorWith.BUILT_IN) }
-    } else {
-        Item(stringResource(Res.string.action_mirror)) { MirrorLauncher.mirror(deviceId) }
-    }
-    Item(stringResource(Res.string.action_screenshot)) { onAction { DeviceManager.saveScreenshot(device) } }
-    Item(stringResource(Res.string.action_install)) {
-        onAction {
-            val files = pickLocalFiles(installMenuTitle, extensions = listOf("apk"))
-            if (files.isNotEmpty()) InstallManager.send(listOf(deviceId), files)
-        }
-    }
-    Item(stringResource(Res.string.restart)) { onAction { DeviceManager.reboot(deviceId).toast() } }
-
-    Separator()
-    val commands by CommandStore.commands.collectAsState()
-    commands.forEach { entry ->
-        Item(entry.name) {
-            onAction { DeviceManager.runCommand(deviceId, entry.command, entry.name + " on").toast() }
-        }
-    }
-    Item(stringResource(Res.string.menu_run_command)) { PageManager.openCommands(listOf(deviceId)) }
-
-    if (device.isWireless) {
-        Separator()
-        Item(stringResource(Res.string.disconnect)) {
-            onAction { DeviceManager.disconnect(deviceId).toast() }
-        }
-    }
 }
 
 /**
