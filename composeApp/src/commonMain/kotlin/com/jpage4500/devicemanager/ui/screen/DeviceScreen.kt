@@ -27,6 +27,7 @@ import com.jpage4500.devicemanager.util.*
 import kotlinx.coroutines.*
 import androidx.compose.foundation.text.selection.*
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -67,6 +68,7 @@ fun DeviceScreen(
     var settingsOpen by remember { mutableStateOf(false) }
     var serversOpen by remember { mutableStateOf(false) }
     var dropping by remember { mutableStateOf(false) }
+    var installConfirm by remember { mutableStateOf<ConfirmRequest?>(null) }
     var chip by remember { mutableStateOf<DeviceFilter>(DeviceChip.ALL) }
     val compact by SettingsManager.getBoolAsState(AppPref.DEVICES_COMPACT)
     // two-line rows already show the model under the name, so a Model column would say it twice
@@ -222,8 +224,24 @@ fun DeviceScreen(
                             },
                             onMove = { dropAt = it },
                             onDrop = { files ->
+                                // the devices as they stood on release — dropIds follows the pointer
                                 val ids = dropIds
-                                if (ids.isNotEmpty()) scope.launch { InstallManager.send(ids, files) }
+                                if (ids.isNotEmpty()) scope.launch {
+                                    val apks = files.filter { it.name.endsWith(".apk", ignoreCase = true) }
+                                    if (apks.isEmpty()) {
+                                        InstallManager.send(ids, files)
+                                        return@launch
+                                    }
+                                    val names = apks.joinToString(", ") { it.name }
+                                    val one = ids.singleOrNull()?.let { id -> devices.firstOrNull { it.id == id } }
+                                    val message = if (one != null) getString(Res.string.install_confirm_one, names, one.displayName)
+                                    else getString(Res.string.install_confirm_many, names, ids.size)
+                                    installConfirm = ConfirmRequest(
+                                        title = getString(Res.string.install_confirm_title),
+                                        message = message,
+                                        okText = getString(Res.string.action_install),
+                                    ) { scope.launch { InstallManager.send(ids, files) } }
+                                }
                             },
                         )
                 ) {
@@ -366,6 +384,7 @@ fun DeviceScreen(
     }
 
     InputDialog(input) { input = null }
+    ConfirmDialog(installConfirm) { installConfirm = null }
     columnEdit?.let { edit ->
         CustomColumnDialog(
             original = edit.original,

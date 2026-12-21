@@ -132,7 +132,10 @@ With several devices selected the drop goes to all of them, wherever it lands; w
 goes to the row under the pointer, or to the selected device when it's over no row. Whichever devices
 it would reach are ringed while the drag is over the table. The row comes from `DataTable`'s
 `dropAt`/`onDropRow`, fed by `fileDropTarget`'s `onMove` — on desktop the AWT drop point times the
-window's density, the same sum Compose's internal `positionInRoot` does.
+window's density, the same sum Compose's internal `positionInRoot` does. A drop holding an APK asks
+first — naming the device when it's one, counting them when it's several — and the devices are the
+ones it would have reached when it was let go, not wherever the pointer is when Install is clicked.
+A drop with no APK copies straight away.
 
 **Details panel** — opens beside the table from the Details toggle next to List / Icons, which stays
 lit while it's open. It has no action tiles of its own; the selection bar covers them. At its top, a still of

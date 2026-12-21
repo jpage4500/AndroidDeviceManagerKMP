@@ -416,3 +416,5 @@
 - Devices: Connect to a computer… opens the remote servers list directly
 - Settings: pick which adb the app uses, and see its version, in the Connection tab
 - Settings: Restart adb server reconnects the wireless devices it dropped
+12/21
+- Devices: dropping an APK asks before installing it

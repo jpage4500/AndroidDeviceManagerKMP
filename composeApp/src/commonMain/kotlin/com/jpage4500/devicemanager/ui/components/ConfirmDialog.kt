@@ -1,12 +1,16 @@
 package com.jpage4500.devicemanager.ui.components
 
 import androidx.compose.runtime.*
+import com.jpage4500.devicemanager.resources.*
 import com.jpage4500.devicemanager.ui.dialog.common.*
+import org.jetbrains.compose.resources.stringResource
 
 /** what a [ConfirmDialog] is currently asking about; null when nothing is. */
 data class ConfirmRequest(
     val title: String,
     val message: String,
+    /** the confirm button's label — the action it takes, like Install; null for OK */
+    val okText: String? = null,
     val onConfirm: () -> Unit,
 )
 
@@ -22,6 +26,7 @@ fun ConfirmDialog(request: ConfirmRequest?, onDismiss: () -> Unit) {
     ConfirmationDialog(
         title = request.title,
         message = request.message,
+        okText = request.okText ?: stringResource(Res.string.ok),
         onDismiss = onDismiss,
         onConfirm = request.onConfirm,
     )

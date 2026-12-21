@@ -588,6 +588,9 @@
     <string name="scrcpy_prompt_title">Mirror with scrcpy</string>
 
     <string name="install_title">Choose an APK to install</string>
+    <string name="install_confirm_title">Install?</string>
+    <string name="install_confirm_one">Install %1$s on %2$s?</string>
+    <string name="install_confirm_many">Install %1$s on %2$d devices?</string>
 
     <!-- message viewer -->
     <string name="message_edit">Edit</string>
