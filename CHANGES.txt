@@ -431,3 +431,7 @@
 - Files: the Up button shows an arrow on its folder instead of a plain folder
 - Devices: the selection bar's Files button uses the outlined folder icon
 - Settings: the scrcpy version row uses the new scrcpy icon
+- Devices: a device that goes offline or unauthorized keeps its name and model
+- Devices: a disconnected device's name tooltip says when it was last connected
+- Devices: remembers each device's details, so one already offline at launch still has a name
+- Devices: the Stale filter no longer resets whenever another device is plugged in

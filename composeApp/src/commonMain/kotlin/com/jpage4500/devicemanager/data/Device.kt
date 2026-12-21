@@ -70,6 +70,14 @@ data class Device(
      * than vanishing, so a cable pulled overnight is still there to find in the morning.
      */
     val goneSinceMs: Long? = null,
+    /**
+     * when this device was last seen connected, for one that isn't now — what the Name cell's
+     * tooltip says. Null while it is connected, and for a device this app has never seen connected.
+     *
+     * the moment it dropped when this app was watching; after a restart, the last time the saved
+     * copy in [com.jpage4500.devicemanager.manager.DeviceCache] heard from it.
+     */
+    val lastConnectedMs: Long? = null,
 ) {
     /**
      * what identifies this device to everything above the transport.

@@ -168,6 +168,7 @@
 
     <string name="device_up">Up</string>
     <string name="device_on_server">On</string>
+    <string name="device_last_connected">Last connected</string>
     <string name="device_selected_of">%1$d of %2$d</string>
     <plurals name="device_count">
         <item quantity="one">%1$d device</item>

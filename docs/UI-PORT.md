@@ -489,6 +489,23 @@ and properties and is re-read as an arrival. Only an *online* device dropping ou
 device stuck flapping between `offline` and gone (seen on a Samsung that never finished the adb
 handshake) would otherwise post every second.
 
+**A device that isn't connected keeps its name, and says when it last was.** adb's line for an
+`unauthorized` or `offline` device is the serial, the usb port and a transport id — no model — so
+`DeviceManager.merge` keeps the model, product and device name from the row before it rather than
+taking the list's blanks. The moment a row goes from connected to anything else is `Device.lastConnectedMs`,
+and the Name cell's tooltip says "Last connected MM/dd h:mm a" on any row that isn't connected — a
+tooltip rather than a column, since that column would be empty on nearly every row. The same merge
+keeps `lastUpdateMs` across pushes (cleared for a device coming back), so the Stale filter isn't
+reset every time anything on the hub is plugged in.
+
+**…and that outlives a restart.** `DeviceCache` saves every device's last details to
+`devices/devices.json` (keyed by `Device.id`), from `DeviceManager.devices`, at most one write per 10
+seconds — in practice one per refresh, since the battery changes. A device the first list shows as
+already not connected is filled in from it (`SavedDevice.fill`), its "last connected" being the last
+time it was heard from. A connected device is never filled in: its own details arrive in a second.
+Not a server's devices, which that server keeps, nor Demo Mode's; entries unseen for 30 days are
+dropped on load.
+
 **Remove** (an offline row's menu) takes every offline device in the selection. A device adb still
 lists stays hidden while it only ever says `offline` — `DeviceManager.dismissed` — so Remove sticks
 on a flapping device; any other state brings it back, since then there is something to act on.

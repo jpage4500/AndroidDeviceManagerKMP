@@ -91,8 +91,9 @@ fun DeviceScreen(
     val copyToClipboard = rememberClipboardCopy()
     val upLabel = stringResource(Res.string.device_up)
     val onServerLabel = stringResource(Res.string.device_on_server)
+    val lastConnectedLabel = stringResource(Res.string.device_last_connected)
     val cellTooltip: (Device, TableColumn, Boolean) -> String? = { row, column, clipped ->
-        deviceTooltip(row, column, clipped, upLabel, onServerLabel)
+        deviceTooltip(row, column, clipped, upLabel, onServerLabel, lastConnectedLabel)
     }
 
     // the search highlights rather than filters — a device with nothing matching stays in its place,
@@ -678,7 +679,8 @@ private fun AppMenuScope.CopyItems(
  * number, and Booted shows *when* a device came up rather than how long it has been up. Everything
  * else answers only when its value didn't fit, which is what makes a tooltip worth leaving on — the
  * Swing table's `getTextIfTruncated`, and the same two exceptions its `DeviceScreen` makes. A
- * server's device also names the server on its name, which the icon there stands for.
+ * server's device also names the server on its name, which the icon there stands for, and one that
+ * isn't connected says when it last was — a column for that would be blank on nearly every row.
  */
 private fun deviceTooltip(
     device: Device,
@@ -686,10 +688,13 @@ private fun deviceTooltip(
     clipped: Boolean,
     upLabel: String,
     onServerLabel: String,
+    lastConnectedLabel: String,
 ): String? = when (column) {
     DeviceColumn.NAME -> listOfNotNull(
         device.displayName.takeIf { clipped },
         device.serverName?.let { "$onServerLabel $it" },
+        device.lastConnectedMs?.takeIf { !device.isOnline }
+            ?.let { "$lastConnectedLabel ${DateUtils.formatDate(DateUtils.timeToDate(it), "MM/dd h:mm a")}" },
     ).joinToString("\n").ifEmpty { null }
 
     DeviceColumn.BATTERY -> device.batteryLevel?.let { level ->

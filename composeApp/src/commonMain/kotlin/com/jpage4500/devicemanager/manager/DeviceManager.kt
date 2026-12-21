@@ -143,6 +143,11 @@ object DeviceManager {
         log.d("start")
         startRefreshTimer()
         watchCustomColumns()
+        // only what this app reads the details of itself: a server's devices are saved by that
+        // server, and Demo Mode's invented ones must never reach the file
+        DeviceCache.watch(scope, devices) { device ->
+            device.connectionId != DemoTransport.ID && connectionFor(device.id)?.hasDeviceDetails == false
+        }
         // first, so the real connections below go straight to waiting and never flash up
         if (SettingsManager.getBoolean(AppPref.DEMO_MODE)) setDemoMode(true)
         applySettings()
@@ -458,7 +463,17 @@ object DeviceManager {
             // what dropped out stays, as offline, until it has been gone too long
             val serials = listed.mapTo(HashSet()) { it.serial }
             val kept = previous.filter { it.serial !in serials }
-                .map { if (it.goneSinceMs != null) it else it.copy(state = DeviceState.OFFLINE, goneSinceMs = now) }
+                .map { device ->
+                    if (device.goneSinceMs != null) {
+                        device
+                    } else {
+                        device.copy(
+                            state = DeviceState.OFFLINE,
+                            goneSinceMs = now,
+                            lastConnectedMs = if (device.isOnline) now else device.lastConnectedMs,
+                        )
+                    }
+                }
                 .filterNot { isExpired(it, now) }
             // the order rows were first seen, so a device coming and going holds its place
             val position = previous.withIndex().associate { (i, device) -> device.serial to i }
@@ -690,12 +705,23 @@ object DeviceManager {
      *
      * the tracker only ever knows what `host:devices-l` carries, so a straight replace would throw
      * away the battery level and the OS version every time a device was plugged in anywhere.
+     *
+     * Even the model is only there while a device is connected: an `unauthorized` or `offline` line
+     * is the serial, the usb port and a transport id. So the list's own fields are kept too, and a
+     * device first seen already not connected gets what [DeviceCache] saved of it — otherwise both
+     * are a bare serial in the Name column.
      */
     private fun merge(current: List<Device>, connectionId: String, incoming: List<Device>): List<Device> {
         val known = current.filter { it.connectionId == connectionId }.associateBy { it.serial }
+        val now = DateUtils.nowMs()
         return incoming.map { device ->
-            val existing = known[device.serial] ?: return@map device
+            val existing = known[device.serial]
+                ?: return@map if (device.isOnline) device else DeviceCache.lookup(device.id)?.fill(device) ?: device
+            val returned = device.isOnline && !existing.isOnline
             device.copy(
+                model = device.model ?: existing.model,
+                product = device.product ?: existing.product,
+                deviceName = device.deviceName ?: existing.deviceName,
                 nickname = existing.nickname,
                 os = existing.os,
                 sdk = existing.sdk,
@@ -711,6 +737,14 @@ object DeviceManager {
                 customProperties = existing.customProperties,
                 customValues = existing.customValues,
                 bootTimeMs = existing.bootTimeMs,
+                // the Stale filter reads this, so a push from any other device mustn't reset it — but
+                // one coming back hasn't been heard from yet, and is stale only once a read fails
+                lastUpdateMs = if (returned) null else existing.lastUpdateMs,
+                lastConnectedMs = when {
+                    device.isOnline -> null
+                    existing.isOnline -> now
+                    else -> existing.lastConnectedMs
+                },
             )
         }
     }
