@@ -56,7 +56,7 @@ Corrections carried over from jadb, each one already paid for:
 | Settings, files, logs, http | `util/`, `manager/` | Ported from DashboardWeatherKMP — see [APP-SERVICES.md](APP-SERVICES.md) |
 | Device screen | `ui/screen/DeviceScreen.kt`, `ui/components/DataTable.kt` | The desktop's toolbar/table/status bar — see [UI-PORT.md](UI-PORT.md) |
 | Phone device list | `ui/screen/DeviceListScreen.kt` | Two lines a row, tap to open — see [MOBILE-UI.md](MOBILE-UI.md) |
-| Icons | `commonMain/composeResources/drawable/` | All 91 PNGs from the Swing app's `resources/images`, tinted at draw time |
+| Icons | `commonMain/composeResources/drawable/` | PNGs from the Swing app's `resources/images`, plus vector icons drawn where a PNG tints badly; all tinted at draw time |
 
 `RemoteHttpTransport` speaks the Swing app's API — `/api/devices`, `/api/execute`,
 `/api/properties`, `/api/files/list`, `/api/screenshot` with bearer auth — and the desktop now

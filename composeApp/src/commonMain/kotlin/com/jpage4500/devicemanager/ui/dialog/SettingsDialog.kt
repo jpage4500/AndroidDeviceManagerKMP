@@ -77,9 +77,9 @@ private val SettingsTab.icon: DrawableResource
         SettingsTab.GENERAL -> Res.drawable.settings
         SettingsTab.DEVICES -> Res.drawable.android
         SettingsTab.LOGS -> Res.drawable.logs
-        SettingsTab.FILES -> Res.drawable.folder
-        SettingsTab.SCRCPY -> Res.drawable.scrcpy
-        SettingsTab.CONNECTION -> Res.drawable.server
+        SettingsTab.FILES -> Res.drawable.folder_outline
+        SettingsTab.SCRCPY -> Res.drawable.phonelink
+        SettingsTab.CONNECTION -> Res.drawable.cable
         SettingsTab.ABOUT -> Res.drawable.about
     }
 

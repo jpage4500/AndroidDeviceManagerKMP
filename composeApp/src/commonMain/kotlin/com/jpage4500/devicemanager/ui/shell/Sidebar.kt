@@ -126,7 +126,7 @@ fun Sidebar(shell: ShellState, width: SidebarWidth, onShare: () -> Unit, onSetti
     val command by CommandManager.run.collectAsState()
     val items = listOf(
         NavEntry(Page.DEVICES, Res.drawable.android, stringResource(Res.string.devices), devices.size),
-        NavEntry(Page.FILES, Res.drawable.folder, stringResource(Res.string.page_files), shell.fileTabs.size),
+        NavEntry(Page.FILES, Res.drawable.folder_outline, stringResource(Res.string.page_files), shell.fileTabs.size),
         NavEntry(Page.LOGS, Res.drawable.logs, stringResource(Res.string.page_logs), shell.logTabs.size, live = shell.logTabs.isNotEmpty()),
         NavEntry(Page.INPUT, Res.drawable.keyboard, stringResource(Res.string.page_input), 0),
         NavEntry(Page.COMMANDS, Res.drawable.terminal, stringResource(Res.string.page_commands), 0, live = command?.running == true),

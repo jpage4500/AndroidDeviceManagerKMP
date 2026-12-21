@@ -424,3 +424,9 @@
 - Devices: the right-click Commands submenu lists the commands from commands.txt
 - Settings: Demo Mode no longer has a description under it
 - Devices: Restart from the right-click menu asks before restarting
+- Settings: the Files, scrcpy and Connection tabs have new icons
+- Sidebar: Files uses the outlined folder icon
+- Files: folders use the outlined folder icon throughout
+- Files: linked and read-only folders show a link or a lock instead of a plain folder
+- Files: the Up button shows an arrow on its folder instead of a plain folder
+- Devices: the selection bar's Files button uses the outlined folder icon
