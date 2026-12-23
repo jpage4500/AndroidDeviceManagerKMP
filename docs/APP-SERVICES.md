@@ -74,6 +74,9 @@ being asked again on every device that had accepted it. `AdbIdentity` generates 
 mutex and on `ioDispatcher`, since two devices connecting at the same moment would otherwise each
 make one and the loser would overwrite a key already authorised.
 
+The last details read off each device live at `devices/devices.json` — `DeviceCache`, so a device
+that turns up unauthorized after a restart still has a name. See docs/UI-PORT.md.
+
 The log lives at `logs/device-manager.log` and rotates to `.log.old` at 2 MB. `AppLogWriter` keeps
 the size in a variable rather than stat-ing the file per line; anything that writes to the log
 *behind* it — `LogManager` appending a crash report synchronously — has to call

@@ -8,9 +8,12 @@ import androidx.compose.ui.draganddrop.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.platform.*
 import com.jpage4500.devicemanager.util.*
+import java.awt.Desktop
+import java.awt.Window
 import java.awt.datatransfer.DataFlavor
 import java.awt.dnd.*
 import java.io.File
+import javax.swing.SwingUtilities
 
 private val log = LoggerConfig.createLogger("FileDropTarget")
 
@@ -49,6 +52,7 @@ actual fun Modifier.fileDropTarget(
                 val files = event.filesOrEmpty()
                 if (files.isEmpty()) return false
                 log.d("onDrop: ${files.size} file(s)")
+                event.bringWindowToFront()
                 onDropNow(files)
                 return true
             }
@@ -76,6 +80,33 @@ private fun DragAndDropEvent.rootPosition(density: Float): Offset? {
         else -> return null
     }
     return Offset(point.x * density, point.y * density)
+}
+
+/**
+ * the window dropped on, in front and focused.
+ *
+ * a drop doesn't activate the app it lands in: the one dragged from stays in front, and a dialog
+ * asking about the files opens behind it. `toFront` alone only orders the window within this app on
+ * macOS, so the app is asked forward too — `false` for just this window, not every open mirror.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun DragAndDropEvent.bringWindowToFront() {
+    val drop = nativeEvent as? DropTargetDropEvent ?: return
+    val window = SwingUtilities.getWindowAncestor(drop.dropTargetContext.component)
+        ?: drop.dropTargetContext.component as? Window
+        ?: return
+    // once the drop itself has been answered
+    SwingUtilities.invokeLater {
+        runCatching {
+            window.toFront()
+            window.requestFocus()
+            if (Desktop.isDesktopSupported()) {
+                val desktop = Desktop.getDesktop()
+                // macOS only; elsewhere toFront is all there is
+                if (desktop.isSupported(Desktop.Action.APP_REQUEST_FOREGROUND)) desktop.requestForeground(false)
+            }
+        }.onFailure { log.e("bringWindowToFront: ${it.message}") }
+    }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)

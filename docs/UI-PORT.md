@@ -489,6 +489,23 @@ and properties and is re-read as an arrival. Only an *online* device dropping ou
 device stuck flapping between `offline` and gone (seen on a Samsung that never finished the adb
 handshake) would otherwise post every second.
 
+**A device that isn't connected keeps its name, and says when it last was.** adb's line for an
+`unauthorized` or `offline` device is the serial, the usb port and a transport id — no model — so
+`DeviceManager.merge` keeps the model, product and device name from the row before it rather than
+taking the list's blanks. The moment a row goes from connected to anything else is `Device.lastConnectedMs`,
+and the Name cell's tooltip says "Last connected MM/dd h:mm a" on any row that isn't connected — a
+tooltip rather than a column, since that column would be empty on nearly every row. The same merge
+keeps `lastUpdateMs` across pushes (cleared for a device coming back), so the Stale filter isn't
+reset every time anything on the hub is plugged in.
+
+**…and that outlives a restart.** `DeviceCache` saves every device's last details to
+`devices/devices.json` (keyed by `Device.id`), from `DeviceManager.devices`, at most one write per 10
+seconds — in practice one per refresh, since the battery changes. A device the first list shows as
+already not connected is filled in from it (`SavedDevice.fill`), its "last connected" being the last
+time it was heard from. A connected device is never filled in: its own details arrive in a second.
+Not a server's devices, which that server keeps, nor Demo Mode's; entries unseen for 30 days are
+dropped on load.
+
 **Remove** (an offline row's menu) takes every offline device in the selection. A device adb still
 lists stays hidden while it only ever says `offline` — `DeviceManager.dismissed` — so Remove sticks
 on a flapping device; any other state brings it back, since then there is something to act on.
@@ -1101,6 +1118,12 @@ pushed to `/data/local/tmp` first and removed afterwards; `adb install` does the
 hides it. `-r -d` so a reinstall keeps its data and a downgrade is allowed, which is what makes it
 useful for iterating on a build.
 
+`pm install` gets `AdbStream.INSTALL_MS` (5 minutes) rather than the 15 seconds every other command
+gets: it doesn't answer until dexopt is done, and a big APK on a busy device can take longer than
+15s. It runs with `2>&1` because pm writes `Error:` lines to stderr. A failure's line in the
+summary carries the device's serial as well as its name, since a bench is mostly one model, and its
+reason is pm's last line or the adb error (a timeout, a device that dropped). It is never blank.
+
 The local-file platform seams, all no-ops on mobile — the save, open and reveal ones came later, with saving a log:
 
 | | Desktop | Why |
@@ -1110,7 +1133,7 @@ The local-file platform seams, all no-ops on mobile — the save, open and revea
 | `pickSaveFile` / `writeLocalFile` | `FileDialog` in SAVE mode / `java.io` | a saved log goes where the user picks, not into the app's folder; the native dialog asks before replacing |
 | `openLocalFile` / `revealLocalFile` | `Desktop.open` / `Desktop.browseFileDirectory`, `explorer /select,` on Windows | the saved-log dialog's Open and Show in Finder |
 | `editLocalFile` | `Desktop.edit`, falling back to `Desktop.open` | the status bar's version opens the app's log in an editor — `open` gives a `.log` to Console |
-| `Modifier.fileDropTarget` | `dragAndDropTarget` + AWT `javaFileListFlavor` | `shouldStartDragAndDrop` checks for files, so text dragged from another app falls through rather than being swallowed |
+| `Modifier.fileDropTarget` | `dragAndDropTarget` + AWT `javaFileListFlavor` | `shouldStartDragAndDrop` checks for files, so text dragged from another app falls through rather than being swallowed. A drop doesn't activate the app it lands in, so the drop itself brings its window forward — `toFront`, plus `Desktop.requestForeground` on macOS, where `toFront` only orders windows within the app |
 
 `pushFile` is new on `DeviceTransport`, over `AdbSync.push`.
 

@@ -120,8 +120,8 @@ class DirectDeviceTransport(
         return outcome
     }
 
-    override suspend fun exec(serial: String, command: String): Result<String> =
-        onConnection { it.exec("exec:$command") }.map { it.decodeToString() }.toResult()
+    override suspend fun exec(serial: String, command: String, timeoutMs: Long): Result<String> =
+        onConnection { it.exec("exec:$command", timeoutMs) }.map { it.decodeToString() }.toResult()
 
     override suspend fun properties(serial: String): Result<Map<String, String>> =
         exec(serial, "getprop").map { parseGetProp(it) }

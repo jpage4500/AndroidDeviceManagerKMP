@@ -168,6 +168,7 @@
 
     <string name="device_up">Up</string>
     <string name="device_on_server">On</string>
+    <string name="device_last_connected">Last connected</string>
     <string name="device_selected_of">%1$d of %2$d</string>
     <plurals name="device_count">
         <item quantity="one">%1$d device</item>
@@ -900,4 +901,6 @@
     <string name="tray_quit">Quit</string>
     <string name="tray_server">Server: %1$s</string>
     <string name="tray_tooltip">%1$d Devices</string>
+    <string name="device_stuck_reconnected">%1$s stopped responding to adb, so it was reconnected</string>
+    <string name="device_stuck">%1$s stopped responding to adb</string>
 </resources>

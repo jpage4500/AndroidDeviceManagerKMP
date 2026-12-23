@@ -143,6 +143,11 @@ object DeviceManager {
         log.d("start")
         startRefreshTimer()
         watchCustomColumns()
+        // only what this app reads the details of itself: a server's devices are saved by that
+        // server, and Demo Mode's invented ones must never reach the file
+        DeviceCache.watch(scope, devices) { device ->
+            device.connectionId != DemoTransport.ID && connectionFor(device.id)?.hasDeviceDetails == false
+        }
         // first, so the real connections below go straight to waiting and never flash up
         if (SettingsManager.getBoolean(AppPref.DEMO_MODE)) setDemoMode(true)
         applySettings()
@@ -458,7 +463,17 @@ object DeviceManager {
             // what dropped out stays, as offline, until it has been gone too long
             val serials = listed.mapTo(HashSet()) { it.serial }
             val kept = previous.filter { it.serial !in serials }
-                .map { if (it.goneSinceMs != null) it else it.copy(state = DeviceState.OFFLINE, goneSinceMs = now) }
+                .map { device ->
+                    if (device.goneSinceMs != null) {
+                        device
+                    } else {
+                        device.copy(
+                            state = DeviceState.OFFLINE,
+                            goneSinceMs = now,
+                            lastConnectedMs = if (device.isOnline) now else device.lastConnectedMs,
+                        )
+                    }
+                }
                 .filterNot { isExpired(it, now) }
             // the order rows were first seen, so a device coming and going holds its place
             val position = previous.withIndex().associate { (i, device) -> device.serial to i }
@@ -549,8 +564,8 @@ object DeviceManager {
     /** the friendliest name for a device id, for a window title that outlives the device. */
     fun nameOf(deviceId: String): String = device(deviceId)?.displayName ?: Device.serialOf(deviceId)
 
-    suspend fun exec(deviceId: String, command: String): Result<String> =
-        on(deviceId) { transport, serial -> transport.exec(serial, command) }
+    suspend fun exec(deviceId: String, command: String, timeoutMs: Long = AdbStream.EXEC_MS): Result<String> =
+        on(deviceId) { transport, serial -> transport.exec(serial, command, timeoutMs) }
 
     suspend fun screenshot(deviceId: String): Result<ByteArray> =
         on(deviceId) { transport, serial -> transport.screenshot(serial) }
@@ -639,7 +654,7 @@ object DeviceManager {
     ): Result<T> {
         val transport = connectionFor(deviceId)
             ?: return Result.failure(IllegalStateException("${Device.connectionOf(deviceId)} isn't connected"))
-        return block(transport, Device.serialOf(deviceId))
+        return StuckWatch.note(deviceId, block(transport, Device.serialOf(deviceId)))
     }
 
     /**
@@ -690,12 +705,23 @@ object DeviceManager {
      *
      * the tracker only ever knows what `host:devices-l` carries, so a straight replace would throw
      * away the battery level and the OS version every time a device was plugged in anywhere.
+     *
+     * Even the model is only there while a device is connected: an `unauthorized` or `offline` line
+     * is the serial, the usb port and a transport id. So the list's own fields are kept too, and a
+     * device first seen already not connected gets what [DeviceCache] saved of it — otherwise both
+     * are a bare serial in the Name column.
      */
     private fun merge(current: List<Device>, connectionId: String, incoming: List<Device>): List<Device> {
         val known = current.filter { it.connectionId == connectionId }.associateBy { it.serial }
+        val now = DateUtils.nowMs()
         return incoming.map { device ->
-            val existing = known[device.serial] ?: return@map device
+            val existing = known[device.serial]
+                ?: return@map if (device.isOnline) device else DeviceCache.lookup(device.id)?.fill(device) ?: device
+            val returned = device.isOnline && !existing.isOnline
             device.copy(
+                model = device.model ?: existing.model,
+                product = device.product ?: existing.product,
+                deviceName = device.deviceName ?: existing.deviceName,
                 nickname = existing.nickname,
                 os = existing.os,
                 sdk = existing.sdk,
@@ -711,6 +737,14 @@ object DeviceManager {
                 customProperties = existing.customProperties,
                 customValues = existing.customValues,
                 bootTimeMs = existing.bootTimeMs,
+                // the Stale filter reads this, so a push from any other device mustn't reset it — but
+                // one coming back hasn't been heard from yet, and is stale only once a read fails
+                lastUpdateMs = if (returned) null else existing.lastUpdateMs,
+                lastConnectedMs = when {
+                    device.isOnline -> null
+                    existing.isOnline -> now
+                    else -> existing.lastConnectedMs
+                },
             )
         }
     }
@@ -777,7 +811,7 @@ object DeviceManager {
         val timer = Timer()
         val columns = DeviceTableState.customColumns.value
         val packages = columns.filter { it.type == CustomColumnType.VERSION }.map { it.key }.distinct()
-        val output = transport.exec(device.serial, DeviceDetails.fixedBatch(packages)).getOrNull()
+        val output = StuckWatch.note(device.id, transport.exec(device.serial, DeviceDetails.fixedBatch(packages))).getOrNull()
         if (output == null) {
             log.w("fetchFixed: ${device.id}: no answer")
             return
@@ -817,7 +851,7 @@ object DeviceManager {
 
     /** what goes stale: the battery, the disk, and whether the device has finished booting. */
     private suspend fun fetchChanging(transport: DeviceTransport, device: Device): Boolean {
-        val output = transport.exec(device.serial, DeviceDetails.CHANGING_BATCH).getOrNull()
+        val output = StuckWatch.note(device.id, transport.exec(device.serial, DeviceDetails.CHANGING_BATCH)).getOrNull()
         if (output == null) {
             log.w("fetchChanging: ${device.id}: no answer")
             return false
@@ -961,7 +995,8 @@ object DeviceManager {
         deviceId: String,
         command: String,
         label: String = "Running on",
-    ): Result<String> = withStatus(deviceId, label) { exec(deviceId, command) }
+        timeoutMs: Long = AdbStream.EXEC_MS,
+    ): Result<String> = withStatus(deviceId, label) { exec(deviceId, command, timeoutMs) }
 
     /**
      * forget offline devices — whether adb still lists them or they are rows kept after dropping out.

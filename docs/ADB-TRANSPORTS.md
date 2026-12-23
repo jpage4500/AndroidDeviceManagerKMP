@@ -530,6 +530,30 @@ the log window can't tell apart:
 Tier III means pushing `scrcpy-server.jar`, running it via `app_process`, opening two adb streams and
 decoding H.264 through MediaCodec on Android and VideoToolbox on iOS. Deliberately not attempted.
 
+## A device that stops answering
+
+A USB device can wedge while adb still lists it as `device`. Every service opened to it then
+waits forever for the device's OKAY, `adb shell echo` included, until `adb reconnect`. This was
+seen on one Pixel 8a of 40 on hubs, partway through an install: its `pm install` timed out,
+scrcpy hung right after picking it, and its details stopped updating.
+
+- **Every open is under a timeout.** `adbExec` puts the whole conversation (open, `exec:`, read)
+  under its `readMs`; until it did, only the read was timed, and a stuck device held its coroutine,
+  and a detail-fetch permit, until something cancelled it. `withSync` times the `sync:` open with
+  `EXEC_MS`. A transfer that stalls *after* the open is still untimed, because its length depends
+  on the file.
+- **`StuckWatch` decides.** `DeviceManager` passes every command's result through
+  `StuckWatch.note`. A `TIMEOUT` starts one check per device: `echo ok` with 5s to answer. A device
+  that answers was only slow. One that doesn't is reconnected (`host-serial:<serial>:reconnect`)
+  and a toast says so. A device that is stuck again within 2 minutes of being reconnected is only
+  reported, not reconnected again. Every step is logged as `StuckWatch probe:` with the name and
+  serial.
+
+Devices with no details yet are read again on any change to the device list (`arrivals`), and a
+reconnect is such a change. That is why other devices that had never answered filled in once the
+stuck one was reconnected: they weren't waiting behind it in the app. The likely cause is the stuck
+device starving its hub.
+
 ## Risks and open questions
 
 - **Wireless debugging is fragile as a product surface.** It switches off on reboot, drops when the
