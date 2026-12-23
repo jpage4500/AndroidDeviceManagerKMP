@@ -335,7 +335,11 @@ suspend fun <T> withSync(
         is AdbOutcome.Ok -> opened.value
     }
     return connection.use {
-        when (val session = it.startSync(AdbFeatures.syncV2(server, serial))) {
+        // a wedged device never answers the `sync:` open — see adbExec. only the open: a transfer's
+        // length depends on the file
+        val session = withTimeoutOrNull(AdbStream.EXEC_MS) { it.startSync(AdbFeatures.syncV2(server, serial)) }
+            ?: AdbOutcome.Err(AdbError.TIMEOUT, "the device didn't answer")
+        when (session) {
             is AdbOutcome.Err -> session
             is AdbOutcome.Ok -> try {
                 block(session.value).also { _ -> session.value.quit() }

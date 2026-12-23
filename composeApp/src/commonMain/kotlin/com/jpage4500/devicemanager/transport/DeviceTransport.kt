@@ -1,5 +1,6 @@
 package com.jpage4500.devicemanager.transport
 
+import com.jpage4500.devicemanager.adb.*
 import com.jpage4500.devicemanager.data.*
 import kotlinx.coroutines.flow.*
 
@@ -69,8 +70,11 @@ interface DeviceTransport {
      */
     val supportsMultilineShell: Boolean get() = true
 
-    /** run a shell command and return what it printed. */
-    suspend fun exec(serial: String, command: String): Result<String>
+    /**
+     * run a shell command and return what it printed, giving up after [timeoutMs] — long enough
+     * for a quick query by default; `pm install` passes [AdbStream.INSTALL_MS].
+     */
+    suspend fun exec(serial: String, command: String, timeoutMs: Long = AdbStream.EXEC_MS): Result<String>
 
     /**
      * `logcat` as it arrives, a batch at a time.
@@ -210,6 +214,10 @@ interface DeviceTransport {
     /** reboot the device. */
     suspend fun reboot(serial: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("$label can't reboot a device"))
+
+    /** drop the connection to one device and open it again — see [StuckWatch]. */
+    suspend fun reconnect(serial: String): Result<String> =
+        Result.failure(UnsupportedOperationException("$label can't reconnect a device"))
 
     /** stop anything this transport is holding open. */
     fun close() {}

@@ -18,6 +18,14 @@ suspend fun adbConnect(server: AdbServer, host: String, port: Int): AdbOutcome<S
 /** `adb version` — the cheapest question the server answers, so the one that asks if it is there. */
 suspend fun adbVersion(server: AdbServer): AdbOutcome<String> = hostCommand(server, "host:version")
 
+/**
+ * `adb -s <serial> reconnect`: the server drops its transport to the device and opens a new one.
+ *
+ * what unsticks a USB device that has stopped answering while still listed as `device`.
+ */
+suspend fun adbReconnect(server: AdbServer, serial: String): AdbOutcome<String> =
+    hostCommand(server, "host-serial:$serial:reconnect")
+
 /** `adb disconnect <serial>`. */
 suspend fun adbDisconnect(server: AdbServer, serial: String): AdbOutcome<String> =
     hostCommand(server, "host:disconnect:$serial")

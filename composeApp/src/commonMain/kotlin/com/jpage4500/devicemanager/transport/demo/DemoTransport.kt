@@ -42,7 +42,7 @@ class DemoTransport : DeviceTransport {
 
     override val hasProcessNames: Boolean get() = true
 
-    override suspend fun exec(serial: String, command: String): Result<String> {
+    override suspend fun exec(serial: String, command: String, timeoutMs: Long): Result<String> {
         val device = ready(serial).getOrElse { return Result.failure(it) }
         return withContext(ioDispatcher) {
             lock.withLock { Result.success(shell.run(device, command).first) }

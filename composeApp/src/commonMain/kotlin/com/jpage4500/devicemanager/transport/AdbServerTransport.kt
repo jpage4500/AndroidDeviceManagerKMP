@@ -69,8 +69,8 @@ class AdbServerTransport(
         if (other != null) log.w("readStatus: the server is ${status.path}, but this app starts $other")
     }
 
-    override suspend fun exec(serial: String, command: String): Result<String> =
-        adbExec(server, serial, command).toResult()
+    override suspend fun exec(serial: String, command: String, timeoutMs: Long): Result<String> =
+        adbExec(server, serial, command, timeoutMs).toResult()
 
     // the adb client knows nothing about process names — `ps` is the log window's job here
     override fun logcat(serial: String, since: String?, zone: String?): Flow<LogBatch> =
@@ -136,6 +136,8 @@ class AdbServerTransport(
         adbDisconnect(server, serial).toResult()
 
     override suspend fun reboot(serial: String): Result<Unit> = adbReboot(server, serial).toResult()
+
+    override suspend fun reconnect(serial: String): Result<String> = adbReconnect(server, serial).toResult()
 
     /**
      * pairing is done *by* the server, so it needs one that exists.

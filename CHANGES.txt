@@ -435,3 +435,7 @@
 - Devices: a disconnected device's name tooltip says when it was last connected
 - Devices: remembers each device's details, so one already offline at launch still has a name
 - Devices: the Stale filter no longer resets whenever another device is plugged in
+12/22
+- Devices: an install that fails shows why and which device it was
+- Devices: a device that stops responding to adb is reconnected automatically
+- Devices: dropping an APK from Finder brings the app forward so its prompt isn't hidden

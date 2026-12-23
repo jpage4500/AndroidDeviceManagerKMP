@@ -564,8 +564,8 @@ object DeviceManager {
     /** the friendliest name for a device id, for a window title that outlives the device. */
     fun nameOf(deviceId: String): String = device(deviceId)?.displayName ?: Device.serialOf(deviceId)
 
-    suspend fun exec(deviceId: String, command: String): Result<String> =
-        on(deviceId) { transport, serial -> transport.exec(serial, command) }
+    suspend fun exec(deviceId: String, command: String, timeoutMs: Long = AdbStream.EXEC_MS): Result<String> =
+        on(deviceId) { transport, serial -> transport.exec(serial, command, timeoutMs) }
 
     suspend fun screenshot(deviceId: String): Result<ByteArray> =
         on(deviceId) { transport, serial -> transport.screenshot(serial) }
@@ -654,7 +654,7 @@ object DeviceManager {
     ): Result<T> {
         val transport = connectionFor(deviceId)
             ?: return Result.failure(IllegalStateException("${Device.connectionOf(deviceId)} isn't connected"))
-        return block(transport, Device.serialOf(deviceId))
+        return StuckWatch.note(deviceId, block(transport, Device.serialOf(deviceId)))
     }
 
     /**
@@ -811,7 +811,7 @@ object DeviceManager {
         val timer = Timer()
         val columns = DeviceTableState.customColumns.value
         val packages = columns.filter { it.type == CustomColumnType.VERSION }.map { it.key }.distinct()
-        val output = transport.exec(device.serial, DeviceDetails.fixedBatch(packages)).getOrNull()
+        val output = StuckWatch.note(device.id, transport.exec(device.serial, DeviceDetails.fixedBatch(packages))).getOrNull()
         if (output == null) {
             log.w("fetchFixed: ${device.id}: no answer")
             return
@@ -851,7 +851,7 @@ object DeviceManager {
 
     /** what goes stale: the battery, the disk, and whether the device has finished booting. */
     private suspend fun fetchChanging(transport: DeviceTransport, device: Device): Boolean {
-        val output = transport.exec(device.serial, DeviceDetails.CHANGING_BATCH).getOrNull()
+        val output = StuckWatch.note(device.id, transport.exec(device.serial, DeviceDetails.CHANGING_BATCH)).getOrNull()
         if (output == null) {
             log.w("fetchChanging: ${device.id}: no answer")
             return false
@@ -995,7 +995,8 @@ object DeviceManager {
         deviceId: String,
         command: String,
         label: String = "Running on",
-    ): Result<String> = withStatus(deviceId, label) { exec(deviceId, command) }
+        timeoutMs: Long = AdbStream.EXEC_MS,
+    ): Result<String> = withStatus(deviceId, label) { exec(deviceId, command, timeoutMs) }
 
     /**
      * forget offline devices — whether adb still lists them or they are rows kept after dropping out.

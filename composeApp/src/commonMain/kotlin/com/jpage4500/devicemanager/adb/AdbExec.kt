@@ -18,7 +18,14 @@ suspend fun adbExec(
     serial: String,
     command: String,
     readMs: Long = AdbStream.EXEC_MS,
-): AdbOutcome<String> {
+): AdbOutcome<String> =
+    // the whole conversation, not just the read: a wedged USB device never answers the `exec:` open
+    // and the server waits on it without end — `adb shell echo` hung the same way until
+    // `adb reconnect`. connection.use closes the socket when this gives up
+    withTimeoutOrNull(readMs) { execOnce(server, serial, command) }
+        ?: AdbOutcome.Err(AdbError.TIMEOUT, "the device didn't answer")
+
+private suspend fun execOnce(server: AdbServer, serial: String, command: String): AdbOutcome<String> {
     val opened = AdbConnection.toDevice(server, serial)
     val connection = when (opened) {
         is AdbOutcome.Err -> return opened
@@ -28,9 +35,7 @@ suspend fun adbExec(
         when (val outcome = it.request("exec:$command")) {
             is AdbOutcome.Err -> outcome
             is AdbOutcome.Ok -> try {
-                val text = withTimeoutOrNull(readMs) { it.raw.readAll().decodeToString() }
-                if (text == null) AdbOutcome.Err(AdbError.TIMEOUT, "the device didn't answer")
-                else AdbOutcome.Ok(text)
+                AdbOutcome.Ok(it.raw.readAll().decodeToString())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

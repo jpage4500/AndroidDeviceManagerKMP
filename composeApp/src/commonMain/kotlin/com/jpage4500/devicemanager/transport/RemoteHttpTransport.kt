@@ -1,5 +1,6 @@
 package com.jpage4500.devicemanager.transport
 
+import com.jpage4500.devicemanager.adb.*
 import com.jpage4500.devicemanager.data.*
 import com.jpage4500.devicemanager.manager.*
 import com.jpage4500.devicemanager.util.*
@@ -179,12 +180,14 @@ class RemoteHttpTransport(
     // a Swing server splits the command on spaces, so a second line would be glued to the last word
     override val supportsMultilineShell: Boolean get() = false
 
-    override suspend fun exec(serial: String, command: String): Result<String> = runCatching {
+    override suspend fun exec(serial: String, command: String, timeoutMs: Long): Result<String> = runCatching {
         val body = buildJsonObject {
             put("serial", serial)
             put("command", command)
         }
         val response = client.post("$baseUrl/api/execute") {
+            // the server waits on the command, so a slow one needs the wait the caller asked for
+            timeout { requestTimeoutMillis = maxOf(timeoutMs, AdbStream.EXEC_MS) }
             auth()
             contentType(ContentType.Application.Json)
             setBody(body.toString())

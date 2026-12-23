@@ -1,5 +1,7 @@
 package com.jpage4500.devicemanager.manager
 
+import com.jpage4500.devicemanager.adb.*
+import com.jpage4500.devicemanager.data.*
 import com.jpage4500.devicemanager.util.*
 
 private val log = LoggerConfig.createLogger("InstallManager")
@@ -43,7 +45,8 @@ object InstallManager {
                     lines += "✅ $name"
                 }
                 .onFailure {
-                    lines += "❌ $name: ${it.message}"
+                    // the serial too: a bench is mostly the same model, and "Pixel 8a" names 17 of them
+                    lines += "❌ $name (${Device.serialOf(deviceId)}): ${it.message}"
                     StatusManager.post("$name: ${it.message}", isError = true)
                 }
         }
@@ -68,16 +71,25 @@ object InstallManager {
         val remote = "$SCRATCH/$fileName"
         val pushed = DeviceManager.pushFile(deviceId, bytes, remote)
         if (pushed.isFailure) return pushed
-        val output = DeviceManager.runCommand(
+        // 2>&1: pm writes "Error: ..." lines to stderr. the install timeout, not the 15s one a quick
+        // query gets — pm doesn't answer until dexopt is done, and a big APK on a busy device can
+        // take longer than that
+        val ran = DeviceManager.runCommand(
             deviceId = deviceId,
-            command = "pm install -r -d ${Utils.shellQuote(remote)}",
+            command = "pm install -r -d ${Utils.shellQuote(remote)} 2>&1",
             label = "Installing on",
-        ).getOrNull().orEmpty()
+            timeoutMs = AdbStream.INSTALL_MS,
+        )
         DeviceManager.runCommand(deviceId, "rm -f ${Utils.shellQuote(remote)}", "Cleaning up on")
+        val output = ran.getOrElse {
+            log.w("installBytes: $deviceId: ${it.message}")
+            return Result.failure(it)
+        }.trim()
         // pm prints "Success" or "Failure [REASON]"; the exit code isn't carried by exec:
         if (output.contains("Success", ignoreCase = true)) return Result.success(Unit)
-        log.w("installBytes: $deviceId: ${output.trim().take(200)}")
-        return Result.failure(IllegalStateException(output.trim().lineSequence().lastOrNull() ?: "install failed"))
+        log.w("installBytes: $deviceId: ${output.take(200)}")
+        val reason = output.lineSequence().lastOrNull { it.isNotBlank() } ?: "pm install printed nothing"
+        return Result.failure(IllegalStateException(reason))
     }
 
     /** copy [file] to each device's Download folder. */
