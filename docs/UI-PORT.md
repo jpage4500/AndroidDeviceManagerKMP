@@ -1120,9 +1120,19 @@ useful for iterating on a build.
 
 `pm install` gets `AdbStream.INSTALL_MS` (5 minutes) rather than the 15 seconds every other command
 gets: it doesn't answer until dexopt is done, and a big APK on a busy device can take longer than
-15s. It runs with `2>&1` because pm writes `Error:` lines to stderr. A failure's line in the
+15s. Files › Install, for an APK already on the device, gets the same. `InstallManager`'s runs with `2>&1` because pm writes `Error:` lines to stderr. A failure's line in the
 summary carries the device's serial as well as its name, since a bench is mostly one model, and its
 reason is pm's last line or the adb error (a timeout, a device that dropped). It is never blank.
+
+A send is **one bar from start to finish**, whatever it holds: every file on every device, two steps
+each (pushed, installed), under a label that names the file and the device or the count of them.
+`installBytes` therefore runs its commands through `exec`, not `runCommand`, which would post a
+status line of its own over the bar; `DeviceManager.whileBusy` still marks the row being worked on.
+History gets the start and the result, with each device's outcome in the result's detail. The push
+itself reports no progress, so one device's bar goes 0, 50, done.
+
+**Installs, copies, uploads, downloads, deletes and renames each log a line before and a line after**:
+the file and its size, each device's name and serial, then how many worked and how long it took.
 
 The local-file platform seams, all no-ops on mobile — the save, open and reveal ones came later, with saving a log:
 

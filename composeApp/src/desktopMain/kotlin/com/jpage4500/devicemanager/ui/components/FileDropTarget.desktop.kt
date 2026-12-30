@@ -51,7 +51,7 @@ actual fun Modifier.fileDropTarget(
                 if (!enabledNow) return false
                 val files = event.filesOrEmpty()
                 if (files.isEmpty()) return false
-                log.d("onDrop: ${files.size} file(s)")
+                log.d("onDrop: ${files.size} file(s): ${files.joinToString { "${it.name} (${Utils.bytesToDisplayString(it.size)})" }}")
                 event.bringWindowToFront()
                 onDropNow(files)
                 return true

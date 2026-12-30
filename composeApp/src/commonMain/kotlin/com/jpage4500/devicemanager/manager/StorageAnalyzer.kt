@@ -232,6 +232,9 @@ class StorageAnalyzer(private val deviceId: String) {
 
     /** the app's base APK into the download folder. A split app's other pieces aren't fetched. */
     suspend fun downloadApk(app: AppStorage): Result<String> {
+        val timer = Timer()
+        val device = "${DeviceManager.nameOf(deviceId)} (${Device.serialOf(deviceId)})"
+        log.i("downloadApk: ${app.packageName} from $device")
         val apk = DeviceManager.exec(deviceId, "pm path ${Utils.shellQuote(app.packageName)}")
             .getOrElse { return Result.failure(it) }
             .lineSequence()
@@ -243,9 +246,13 @@ class StorageAnalyzer(private val deviceId: String) {
             val name = "${app.packageName}.apk"
             val path = SaveFolders.save(SaveFolders.downloads(), FileBrowser.PATH_DOWNLOADS, name, bytes)
                 ?: throw IllegalStateException("couldn't write $name")
+            log.i("downloadApk: $path (${Utils.bytesToDisplayString(bytes.size.toLong())}) in ${timer.desc()}")
             StatusManager.post("Downloaded $name", progress = 100)
             path
-        }.onFailure { StatusManager.post("${app.packageName}: ${it.message}", isError = true) }
+        }.onFailure {
+            log.w("downloadApk: ${app.packageName} failed after ${timer.desc()}: ${it.message}")
+            StatusManager.post("${app.packageName}: ${it.message}", isError = true)
+        }
     }
 
     /** an app gone from the device, gone from the report — so the list doesn't wait for a rescan. */
@@ -283,10 +290,18 @@ class StorageAnalyzer(private val deviceId: String) {
 
     /** `pm` prints "Success" or "Failure [REASON]", and exec doesn't carry the exit code. */
     private suspend fun pm(args: String, label: String): Result<Unit> {
-        val output = DeviceManager.runCommand(deviceId, "pm $args", label).getOrElse { return Result.failure(it) }
-        if (output.contains("Success")) return Result.success(Unit)
+        val timer = Timer()
+        log.i("pm: $args on ${DeviceManager.nameOf(deviceId)} (${Device.serialOf(deviceId)})")
+        val output = DeviceManager.runCommand(deviceId, "pm $args", label).getOrElse {
+            log.w("pm: $args failed after ${timer.desc()}: ${it.message}")
+            return Result.failure(it)
+        }
+        if (output.contains("Success")) {
+            log.i("pm: $args done in ${timer.desc()}")
+            return Result.success(Unit)
+        }
         val reason = output.trim().lineSequence().lastOrNull().orEmpty().ifEmpty { "pm $args failed" }
-        log.w("pm: $args: $reason")
+        log.w("pm: $args failed after ${timer.desc()}: $reason")
         StatusManager.post(reason, isError = true)
         return Result.failure(IllegalStateException(reason))
     }

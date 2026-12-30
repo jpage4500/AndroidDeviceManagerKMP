@@ -446,3 +446,7 @@
 - Logs: records when several devices drop at once and which USB hub they were on
 - Logs: Debug Mode sends the logs by itself when several devices drop and don't come back
 - Settings: sending feedback no longer requires a description
+- Devices: installing or copying to several devices shows one progress bar from start to finish
+- Devices: a file copy that fails shows why and which device it was
+- Logs: installs, copies, uploads and downloads record the files, devices and time taken
+- Files: fixed installing a large APK being reported as failed after 15 seconds
