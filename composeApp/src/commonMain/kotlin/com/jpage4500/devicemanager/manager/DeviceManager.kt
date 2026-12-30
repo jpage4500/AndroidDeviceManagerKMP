@@ -391,6 +391,12 @@ object DeviceManager {
                             it.copy(connectionId = transport.id, serverName = serverName)
                         }
                         val before = _devices.value.filter { it.connectionId == transport.id }
+                        // [announceChanges] says nothing about a connection's first list, so an
+                        // empty one at launch would otherwise leave no trace in the log
+                        if (first) {
+                            val online = stamped.count { it.isOnline }
+                            log.i("track: ${transport.id}: first list: ${stamped.size} devices, $online online")
+                        }
                         setDevices(transport, stamped)
                         // remember any wireless device we can see, so the connect dialog opens with
                         // a list rather than an empty field

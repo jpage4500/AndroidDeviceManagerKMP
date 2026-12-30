@@ -508,6 +508,7 @@
     <string name="settings_adb_port">adb server port</string>
     <string name="settings_adb_path">adb path</string>
     <string name="settings_adb_version">adb version</string>
+    <string name="settings_adb_newest_of">%1$s  ·  newest of %2$d found</string>
     <string name="settings_adb_switch_title">Restart with this adb?</string>
     <string name="settings_adb_switch_msg">The running adb server is %1$s. Restart it with %2$s now? Every adb connection on this computer drops for a moment.</string>
     <string name="settings_adb_restart">Restart adb server</string>

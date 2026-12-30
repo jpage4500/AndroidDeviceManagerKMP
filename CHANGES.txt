@@ -439,3 +439,7 @@
 - Devices: an install that fails shows why and which device it was
 - Devices: a device that stops responding to adb is reconnected automatically
 - Devices: dropping an APK from Finder brings the app forward so its prompt isn't hidden
+12/29
+- Logs: records when the adb server goes away and how many devices were found at launch
+12/30
+- Connection: uses the newest adb on the computer instead of the first one found

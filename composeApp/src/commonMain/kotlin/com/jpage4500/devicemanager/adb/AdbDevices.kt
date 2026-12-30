@@ -58,6 +58,8 @@ object AdbDevices {
                 delay(retryMs)
                 continue
             }
+            // only a tracker that was accepted has a server to lose — a failed retry isn't worth a line
+            var tracking = false
             try {
                 when (connection.request("host:track-devices-l")) {
                     is AdbOutcome.Err -> {
@@ -65,6 +67,7 @@ object AdbDevices {
                         delay(retryMs)
                     }
                     is AdbOutcome.Ok -> {
+                        tracking = true
                         onConnected()
                         // every frame is the whole list, so nothing has to be merged
                         while (currentCoroutineContext().isActive) {
@@ -77,7 +80,8 @@ object AdbDevices {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log.v("track: ${e.message}")
+                if (tracking) log.w("track: lost the adb server on $server: ${e.message}")
+                else log.v("track: ${e.message}")
                 send(emptyList())
                 delay(retryMs)
             } finally {

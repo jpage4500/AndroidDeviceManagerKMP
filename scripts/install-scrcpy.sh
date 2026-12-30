@@ -147,7 +147,8 @@ if [ "$OS" = "Darwin" ]; then
 fi
 
 # the adb already on this machine, looked for where the app looks (SDK first, then Homebrew, then
-# PATH) and never this script's own folders
+# PATH) and never this script's own folders. the first one, where the app takes the newest — the app
+# passes scrcpy its own choice in $ADB, so this one only matters to a scrcpy run from a terminal
 findSystemAdb() {
     local dirs="${ANDROID_HOME:+$ANDROID_HOME/platform-tools:}${ANDROID_SDK_ROOT:+$ANDROID_SDK_ROOT/platform-tools:}$HOME/Library/Android/sdk/platform-tools:$HOME/Android/Sdk/platform-tools:/opt/homebrew/bin:/usr/local/bin:$PATH"
     local IFS=: d
