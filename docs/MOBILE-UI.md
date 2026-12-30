@@ -196,7 +196,7 @@ screen: `AboutDialog` — `ui/dialog/AboutDialog.kt`
 
 | element | what it is |
 |---|---|
-| "Support / Feedback" | `SupportDialog`: say what happened, and the app log goes with it |
+| "Support / Feedback" | `SupportDialog`: say what happened (optional), and the app log goes with it |
 | "Check for updates" | `CheckUpdatesDialog` |
 | "Debug Mode" | `SettingSwitchItem` — raises what the log file keeps from Info to Debug |
 | "Demo Mode" | `SettingSwitchItem`, **local builds only** — the 40 demo devices in place of real ones (see [Demo devices](#demo-devices)) |
@@ -1132,7 +1132,7 @@ DashboardWeatherKMP) and read `LocalCompactUi` through `Dimens`, so the phone ge
 
 **About is the phone's whole support story**, and the order of its rows is the order to work through
 when something is wrong: turn Debug Mode on, reproduce it, then Support / Feedback — which asks what
-happened and sends the app log with it. View Logs shows the tail of that same file on the device,
+happened (it can be left blank) and sends the app log with it. View Logs shows the tail of that same file on the device,
 which is the only way to read it on a phone at all.
 
 Still missing on the phone: which connections are saved (with Edit and Forget), and Keep connected.

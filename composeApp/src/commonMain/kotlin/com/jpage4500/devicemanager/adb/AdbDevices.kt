@@ -133,5 +133,6 @@ internal fun parseDeviceLine(line: String): Device? {
         product = fields["product"],
         deviceName = fields["device"],
         transportId = fields["transport_id"],
+        usbPath = UsbPath.parse(fields["usb"]),
     )
 }

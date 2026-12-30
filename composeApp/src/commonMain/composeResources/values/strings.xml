@@ -876,11 +876,12 @@
     <string name="log_upload_failed">Couldn't send the logs</string>
     <string name="log_upload_not_configured">Logging isn't configured in this build</string>
     <string name="log_upload_ok">Logs sent</string>
+    <string name="problem_logs_sent">Something went wrong, so the logs were sent</string>
 
     <!-- about -->
     <string name="about_support">Support / Feedback</string>
     <string name="about_support_desc">Tell us what happened. Your app log is sent along with it.</string>
-    <string name="about_support_hint">What went wrong?</string>
+    <string name="about_support_hint">What went wrong? (optional)</string>
     <string name="about_support_sending">Sending logs…</string>
     <string name="about_updates">Check for updates</string>
     <string name="about_checking">Checking for updates</string>

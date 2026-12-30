@@ -45,6 +45,9 @@ object StorageManager {
     fun writeFileSync(folder: String, fileName: String, content: String, append: Boolean = false): Boolean =
         storage.writeFile(folder, fileName, content, append)
 
+    /** wait for every write queued so far, for a caller about to read what [writeFile] wrote. */
+    suspend fun flush() = withContext(writeDispatcher) {}
+
     /**
      * raw bytes, on the same serialized thread the text writes use — suspending rather than
      * fire-and-forget because a caller saving a screenshot needs to know whether it landed.

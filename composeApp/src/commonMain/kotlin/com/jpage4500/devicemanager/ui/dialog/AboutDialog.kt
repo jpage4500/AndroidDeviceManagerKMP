@@ -124,7 +124,8 @@ private fun AdbVersionLine() {
  *
  * The description isn't metadata alongside the upload — [LogManager.uploadLogs] writes it into the
  * log as a `SUPPORT:` line first, so it arrives at the top of the same file it describes and nothing
- * has to be correlated by timestamp afterwards.
+ * has to be correlated by timestamp afterwards. It's optional: left blank, the log goes on its own
+ * with no `SUPPORT:` line.
  */
 @Composable
 private fun SupportDialog(onDismiss: () -> Unit) {
@@ -137,11 +138,12 @@ private fun SupportDialog(onDismiss: () -> Unit) {
         titleRes = Res.string.about_support,
         descRes = Res.string.about_support_desc,
         placeholder = stringResource(Res.string.about_support_hint),
+        validator = { true },
         okText = stringResource(Res.string.settings_send),
         onDismiss = onDismiss,
         onConfirm = { text ->
             ToastManager.showToast(sending)
-            LogManager.uploadLogs(text = text) { result ->
+            LogManager.uploadLogs(text = text.trim().ifEmpty { null }) { result ->
                 // uploadLogs already toasts the one failure it knows the reason for — a build with
                 // no logging URL in it — so this only reports what the network did
                 if (result.isSuccess) ToastManager.showToast(sent, success = true)

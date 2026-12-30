@@ -563,6 +563,34 @@ reconnect is such a change. That is why other devices that had never answered fi
 stuck one was reconnected: they weren't waiting behind it in the app. The likely cause is the stuck
 device starving its hub.
 
+## Devices that drop together
+
+On 12/26 a Mac with 40 phones lost 39 of them inside four seconds and none came back. adb's list and
+the app's log only say that they went. The Mac's kernel log said why: every phone was behind one hub,
+on one port of the Mac (`HS03@14300000`). That hub stopped answering, and the port then failed to set
+it up again every 0.6s for as long as the log ran. adb was fine throughout.
+
+`DropWatch` records that much for the next one. Three or more devices of one connection dropping
+within 5s of each other is an event, and it logs two lines:
+
+- **When the drops stop:** how many of how many, over how long, the hub they all share, and each hub
+  with how many it lost and when. For this computer's own adb server it adds what the computer itself
+  says (`UsbHost`): how many of those serials it still sees on USB, and whether it's on AC power.
+- **A minute later:** how many are back, and the same two questions again. With Debug Mode on, three
+  or more still missing sends the log ([APP-SERVICES.md](APP-SERVICES.md)).
+
+*Computer still sees 0* is a hub, a cable, power or the port. *Computer still sees all of them* is an
+adb server gone blind (above), which **Restart adb server** fixes.
+
+A hub is written `bus-port.port` (`UsbPath`), read from the `usb:` field of `host:devices-l`. A Mac's
+kernel log writes the same place in hex, one digit a port after the bus: `20-3.1.2` is `@14312000`.
+To read that log around a drop:
+
+```
+log show --start "2026-12-26 09:14:30" --end "2026-12-26 09:16:30" --style compact \
+  --predicate 'process == "kernel" AND eventMessage CONTAINS[c] "usb"'
+```
+
 ## Risks and open questions
 
 - **Wireless debugging is fragile as a product surface.** It switches off on reboot, drops when the
