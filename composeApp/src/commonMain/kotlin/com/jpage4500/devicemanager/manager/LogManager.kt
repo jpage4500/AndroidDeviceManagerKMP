@@ -14,9 +14,10 @@ private val log = LoggerConfig.createLogger("LogManager")
 /**
  * the log file, and getting it off the machine.
  *
- * three jobs, all of them about the same file: stamp what this build and machine are at startup,
- * record a crash synchronously enough that it survives the process dying, and upload the result when
- * someone reports a problem. ported from DashboardWeatherKMP.
+ * four jobs, all of them about the same file: stamp what this build and machine are at startup,
+ * record a crash synchronously enough that it survives the process dying, upload the result when
+ * someone reports a problem, and in Debug Mode report one the app noticed itself ([reportProblem]).
+ * ported from DashboardWeatherKMP.
  *
  * uploading needs LOGGING_URL and LOGGING_API, which come from the environment or
  * `~/.gradle/gradle.properties` at build time (see composeApp/build.gradle.kts). a checkout without
@@ -32,6 +33,11 @@ object LogManager {
     // only include the rotated log if it was written within this window; older than that and it
     // holds nothing relevant to whatever is being reported now
     private const val MAX_ROTATED_AGE_MS = 12 * 60 * 60 * 1000L
+
+    private const val PROBLEM_INTERVAL_MS = 60 * 60 * 1000L
+
+    /** when [reportProblem] last sent the log, in this run of the app. */
+    private var lastProblemMs = 0L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -53,6 +59,8 @@ object LogManager {
 
             if (text != null) log.i("SUPPORT: $text")
             writeHeader()
+            // log lines are written behind a queue, and those two are the point of the upload
+            StorageManager.flush()
 
             val dateStr = DateUtils.formatDate("yyyyMMdd-HHmm")
             val platformLc = PlatformUtils.getPlatformName().lowercase()
@@ -67,6 +75,26 @@ object LogManager {
             // un-prefixed "<platform>-logs-<minute>.txt" can overwrite another app's report
             val fileName = "${Branding.analyticsId}-$platformLc-logs-$dateStr.txt"
             listener?.invoke(uploadLog(fileName, withRotatedLog(fileStr).encodeToByteArray()))
+        }
+    }
+
+    /**
+     * something went wrong that nobody may be there to report: send the log, with [reason] in it.
+     *
+     * Debug Mode only, which is what someone turns on while chasing a problem, and once an hour at
+     * most: a bad hub can drop a fleet many times in a night. One that's skipped is still in the log.
+     */
+    fun reportProblem(reason: String) {
+        if (!SettingsManager.getBoolean(AppPref.DEBUG_MODE)) return
+        val now = DateUtils.nowMs()
+        if (now - lastProblemMs < PROBLEM_INTERVAL_MS) {
+            log.i("reportProblem: already sent within the hour, skipped: $reason")
+            return
+        }
+        lastProblemMs = now
+        uploadLogs(text = "AUTO: $reason") { result ->
+            // one that didn't get through doesn't use up the hour
+            if (result.isSuccess) ToastManager.showToast(Res.string.problem_logs_sent) else lastProblemMs = 0L
         }
     }
 

@@ -73,9 +73,12 @@ With 45 devices on powered hubs, USB isn't a nice-to-have in this app — it is 
 
 When nothing is listening on loopback, `AdbServerTransport` runs `adb -P <port> start-server` once
 before it starts tracking (`AdbServerHost`, desktop only). The `adb` is the one picked under
-Settings ▸ Connection ▸ **adb path** (`AppPref.ADB_PATH`), else the first one `HostPath` finds.
-`HostPath.apply` puts a picked adb first on `PATH` and in `$ADB` for every program the app runs, so
-scripts and scrcpy use the same binary as the server. Picking a different adb while a server from
+Settings ▸ Connection ▸ **adb path** (`AppPref.ADB_PATH`), else the newest one `HostPath` finds.
+`AdbServerHost.installed` runs `adb version` on each, once per file until it changes, and logs the
+list whenever it differs; one that exits with an error or hangs is only used when none run. It was the
+first one found until a Mac kept using the Android SDK's adb 32 after Homebrew installed 37.
+`HostPath.apply` puts that adb in `$ADB`, and its folder ahead of any other holding an adb on `PATH`,
+for every program the app runs, so scripts and scrcpy use the same binary as the server. Picking a different adb while a server from
 another one is running offers to restart it with the new one. Only at the start of a collection — launch, a refresh, a settings change — never from the
 tracker's retry loop, so a server someone killed on purpose stays down until they ask for a refresh.
 The adb client in `adb/` still never starts anything.
@@ -87,6 +90,11 @@ loopback host only, after a prompt) does that: `adbKillServer` sends `host:kill`
 `DeviceManager.restartAdbServer` waits for the port to close, runs `start-server`, then refreshes.
 It is never automatic. An empty list looks exactly the same when someone unplugs the hub, and a kill
 drops every adb session on the machine, Android Studio's and scrcpy's included.
+
+The log is what tells the cases apart afterwards. `AdbDevices track: lost the adb server` means the
+server itself went away. Devices going offline without that line dropped off a server that was still
+running. `DeviceManager track: … first list: N devices, M online` is what a launch, a refresh or a
+restart found. Both are logged without debug mode on.
 
 **A server started from under IntelliJ can't see wireless devices.** Measured 12/18 on macOS 26
 with adb 37.0.1: a server the app started while it ran from IntelliJ listed no mDNS services, even
@@ -110,7 +118,8 @@ them itself, and dialling as well would list one phone twice, by name and by add
 `host:version`, whose protocol number has been 41 across every release for years and tells two adbs
 apart not at all. The log gets a line the first time and whenever the answer changes, since a
 change means another adb took over the port. It gets a warning when the server's binary isn't the
-`adb` this app would start (`AdbServerHost.otherAdb`, compared by canonical path), and a line after
+`adb` this app would start (`AdbServerHost.otherAdb`, compared by canonical path), another when a
+loopback server is too old to say which binary it is (adb 32 is), and a line after
 **Restart adb server**. Settings ▸ About shows the version and path under the app's own.
 
 **One list can name a serial twice.** While a USB device re-enumerates, the server can carry the
@@ -553,6 +562,34 @@ Devices with no details yet are read again on any change to the device list (`ar
 reconnect is such a change. That is why other devices that had never answered filled in once the
 stuck one was reconnected: they weren't waiting behind it in the app. The likely cause is the stuck
 device starving its hub.
+
+## Devices that drop together
+
+On 12/26 a Mac with 40 phones lost 39 of them inside four seconds and none came back. adb's list and
+the app's log only say that they went. The Mac's kernel log said why: every phone was behind one hub,
+on one port of the Mac (`HS03@14300000`). That hub stopped answering, and the port then failed to set
+it up again every 0.6s for as long as the log ran. adb was fine throughout.
+
+`DropWatch` records that much for the next one. Three or more devices of one connection dropping
+within 5s of each other is an event, and it logs two lines:
+
+- **When the drops stop:** how many of how many, over how long, the hub they all share, and each hub
+  with how many it lost and when. For this computer's own adb server it adds what the computer itself
+  says (`UsbHost`): how many of those serials it still sees on USB, and whether it's on AC power.
+- **A minute later:** how many are back, and the same two questions again. With Debug Mode on, three
+  or more still missing sends the log ([APP-SERVICES.md](APP-SERVICES.md)).
+
+*Computer still sees 0* is a hub, a cable, power or the port. *Computer still sees all of them* is an
+adb server gone blind (above), which **Restart adb server** fixes.
+
+A hub is written `bus-port.port` (`UsbPath`), read from the `usb:` field of `host:devices-l`. A Mac's
+kernel log writes the same place in hex, one digit a port after the bus: `20-3.1.2` is `@14312000`.
+To read that log around a drop:
+
+```
+log show --start "2026-12-26 09:14:30" --end "2026-12-26 09:16:30" --style compact \
+  --predicate 'process == "kernel" AND eventMessage CONTAINS[c] "usb"'
+```
 
 ## Risks and open questions
 

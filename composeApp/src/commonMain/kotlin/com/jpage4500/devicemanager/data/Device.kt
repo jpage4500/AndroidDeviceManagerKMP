@@ -30,6 +30,8 @@ data class Device(
     val product: String? = null,
     val deviceName: String? = null,
     val transportId: String? = null,
+    /** where it's plugged in, for a USB device — see [UsbPath]. The hub is everything but the last port. */
+    val usbPath: String? = null,
 
     // --- filled in by a properties fetch, not by the device list ---
     val nickname: String? = null,

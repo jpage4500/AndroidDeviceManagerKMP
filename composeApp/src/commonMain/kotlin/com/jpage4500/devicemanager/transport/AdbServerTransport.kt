@@ -67,6 +67,12 @@ class AdbServerTransport(
         else log.w("readStatus: $server changed from $before to $status")
         val other = status.path?.let { AdbServerHost.otherAdb(it) }
         if (other != null) log.w("readStatus: the server is ${status.path}, but this app starts $other")
+        // too old for `host:server-status`: it may well be another adb, but it can't say so
+        if (status.path == null && server.isLoopback) {
+            AdbServerHost.resolve()?.let {
+                log.w("readStatus: the server is too old to say which adb it is; this app starts $it (${AdbServerHost.version(it)})")
+            }
+        }
     }
 
     override suspend fun exec(serial: String, command: String, timeoutMs: Long): Result<String> =

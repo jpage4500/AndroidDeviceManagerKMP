@@ -111,6 +111,13 @@ it to `uploadLogs(text = …)`, which writes it into the log as a `SUPPORT:` lin
 so it arrives at the top of the file it describes and nothing has to be correlated by timestamp
 afterwards.
 
+**In Debug Mode the app also sends the log itself** when something goes wrong that nobody may be there
+to report: `LogManager.reportProblem(reason)`, an `uploadLogs` whose line reads `SUPPORT: AUTO: …`.
+The one caller is `DropWatch`, when three or more devices on this computer's own adb server dropped
+together and are still gone a minute later (see [ADB-TRANSPORTS.md](ADB-TRANSPORTS.md)). It sends
+once an hour at most, counted from the last one that got through and forgotten on quit; a skipped one
+is only a line in the log.
+
 ## Updates
 
 `UpdateManager.checkForUpdates()` reads the GitHub releases API for `latest` on this repo — an

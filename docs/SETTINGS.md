@@ -170,7 +170,7 @@ scrcpy that exits within 1.5 s (a bad flag, a device that went away) toasts its 
 | Row | Pref | Default | Swing |
 |---|---|---|---|
 | adb server host / port | `ADB_SERVER_HOST`, `ADB_SERVER_PORT` | 127.0.0.1, 5037 | — |
-| adb path / adb version *(desktop)* | `ADB_PATH` | the adb on `PATH`; version is what that binary reports | — |
+| adb path / adb version *(desktop)* | `ADB_PATH` | the newest adb found on the extended `PATH`; version is what that binary reports, and how many it was the newest of | — |
 | Restart adb server *(desktop, loopback host)* | — asks, then kills and restarts it | — | — |
 | REMOTE › Other computers *(desktop)* | — opens Connect | — | Connect to Remote Servers |
 
@@ -201,6 +201,6 @@ Each waits on the feature it configures:
   action another home.
 - **Show background image**, `PREF_SHOW_BACKGROUND` — the background image went with the redesign.
 - **`PREF_ADB_PATH`** — Swing used it to start a server that wasn't running. This app does the same
-  with the `adb` found on the extended `PATH` (`AdbServerHost`, `HostPath`), so there is nothing to set.
+  with the newest `adb` on the extended `PATH` (`AdbServerHost`, `HostPath`), so there is nothing to set.
 - **Log font name / style, `PREF_FONT_SIZE_OFFSET`** — one bundled mono font and one size pref.
 - **`PREF_DEVICE_AUTO_RESIZE`, `PREF_LOGS_AUTO_RESIZE`** — `DataTable` keeps the widths you drag.

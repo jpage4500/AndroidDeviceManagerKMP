@@ -391,6 +391,12 @@ object DeviceManager {
                             it.copy(connectionId = transport.id, serverName = serverName)
                         }
                         val before = _devices.value.filter { it.connectionId == transport.id }
+                        // [announceChanges] says nothing about a connection's first list, so an
+                        // empty one at launch would otherwise leave no trace in the log
+                        if (first) {
+                            val online = stamped.count { it.isOnline }
+                            log.i("track: ${transport.id}: first list: ${stamped.size} devices, $online online")
+                        }
                         setDevices(transport, stamped)
                         // remember any wireless device we can see, so the connect dialog opens with
                         // a list rather than an empty field
@@ -486,6 +492,7 @@ object DeviceManager {
         val first = transport.id !in announced.getAndUpdate { it + transport.id }
         if (!first) {
             announceChanges(before, incoming)
+            DropWatch.note(transport.id, before, incoming, local = (transport as? AdbServerTransport)?.server?.isLoopback == true)
         } else if (incoming.isNotEmpty()) {
             val found = if (incoming.size == 1) "1 device found" else "${incoming.size} devices found"
             // which computer only matters when there is more than one to tell apart
@@ -505,12 +512,12 @@ object DeviceManager {
             val was = old[device.serial]
             when {
                 was == null || (!was.isOnline && device.isOnline) -> {
-                    log.d("announceChanges: ${device.serial}: ${was?.state?.label ?: "new"} -> ${device.state.label}")
+                    log.d("announceChanges: ${device.serial}: ${was?.state?.label ?: "new"} -> ${device.state.label}${usb(device)}")
                     if (device.isOnline) StatusManager.post("${device.displayName} connected")
                     else StatusManager.post("${device.displayName} ${device.state.label}")
                 }
                 was.isOnline && !device.isOnline -> {
-                    log.d("announceChanges: ${device.serial}: ${was.state.label} -> ${device.state.label}")
+                    log.d("announceChanges: ${device.serial}: ${was.state.label} -> ${device.state.label}${usb(was)}")
                     StatusManager.post("${was.displayName} offline")
                 }
             }
@@ -524,6 +531,8 @@ object DeviceManager {
             if (device.isOnline) StatusManager.post("${device.displayName} disconnected")
         }
     }
+
+    private fun usb(device: Device): String = device.usbPath?.let { " (usb $it)" }.orEmpty()
 
     /** a kept row that has been gone longer than [AppPref.KEEP_OFFLINE_HOURS] allows. */
     private fun isExpired(device: Device, now: Long): Boolean {
@@ -722,6 +731,7 @@ object DeviceManager {
                 model = device.model ?: existing.model,
                 product = device.product ?: existing.product,
                 deviceName = device.deviceName ?: existing.deviceName,
+                usbPath = device.usbPath ?: existing.usbPath,
                 nickname = existing.nickname,
                 os = existing.os,
                 sdk = existing.sdk,

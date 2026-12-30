@@ -3,6 +3,9 @@ package com.jpage4500.devicemanager.util
 import com.jpage4500.devicemanager.adb.*
 import com.jpage4500.devicemanager.data.*
 
+/** one adb on this machine, and what `adb version` says it is; null [version] when it wouldn't run. */
+data class AdbBinary(val path: String, val version: String?)
+
 /**
  * the `adb` program on this machine, run to start a server that isn't running.
  *
@@ -12,8 +15,14 @@ import com.jpage4500.devicemanager.data.*
  */
 expect object AdbServerHost {
     /**
-     * the adb this app runs: [configured] when it's a file, else the first one on the extended
-     * `PATH`. Stats a handful of folders, so off the UI thread. Always null on a phone.
+     * every adb on the extended `PATH`, in its order, each file once however many links reach it.
+     * Runs any it hasn't seen before, so off the UI thread. Always empty on a phone.
+     */
+    fun installed(): List<AdbBinary>
+
+    /**
+     * the adb this app runs: [configured] when it's a file, else the newest of [installed]. Off the
+     * UI thread, like that. Always null on a phone.
      */
     fun resolve(configured: String? = SettingsManager.getString(AppPref.ADB_PATH)): String?
 

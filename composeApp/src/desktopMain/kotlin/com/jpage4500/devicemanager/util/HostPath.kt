@@ -39,28 +39,49 @@ object HostPath {
     /**
      * [env] with the extra directories in front of `PATH`, and [server] passed on so adb — run by
      * a script or by scrcpy — talks to the same server the device table comes from.
+     *
+     * the adb is the one this app starts the server with ([AdbServerHost.resolve]), which may run
+     * each adb on the machine once, so off the UI thread.
      */
     fun apply(env: MutableMap<String, String>, server: AdbServer?) {
         val key = env.keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"
         val current = currentDirs(env)
-        // the adb picked in Settings, ahead of everything: a script's `adb` and scrcpy's (which reads
-        // $ADB) should be the one that started the server, not whichever is first on PATH
-        val picked = SettingsManager.getString(AppPref.ADB_PATH)?.takeIf { it.isNotBlank() }?.let(::File)
-            ?.takeIf { it.isFile }
-        val first = listOfNotNull(picked?.parent)
-        env[key] = (first + extraDirs().filterNot { it in current || it in first } + current.filterNot { it in first })
+        val dirs = extraDirs().filterNot { it in current } + current
+        // a script's `adb` and scrcpy's (which reads $ADB) should be the one that started the
+        // server, not whichever is first on PATH
+        val adb = AdbServerHost.resolve()
+        env[key] = (if (adb == null) dirs else withAdbFirst(dirs, File(adb).absoluteFile.parent))
             .joinToString(File.pathSeparator)
-        if (picked != null) env["ADB"] = picked.path
+        if (adb != null) env["ADB"] = adb
         if (server != null && !server.isLoopback) env["ANDROID_ADB_SERVER_ADDRESS"] = server.host
         if (server != null && server.port != AdbServer.LOCAL.port) env["ANDROID_ADB_SERVER_PORT"] = server.port.toString()
     }
 
-    /** the first [name] on the extended `PATH` (with `.exe` on Windows), or null. */
-    fun find(name: String): String? {
-        val fileName = if (isWindows()) "$name.exe" else name
-        return (extraDirs() + currentDirs(System.getenv()))
-            .map { File(it, fileName) }
-            .firstOrNull { it.isFile && it.canExecute() }
-            ?.absolutePath
+    /**
+     * [dirs] with [adbDir] moved ahead of any other folder holding an adb, and no further.
+     *
+     * at the very front it would bring the rest of its folder along: `/usr/local/bin` there puts
+     * Homebrew's scrcpy ahead of the one in `~/.local/bin`.
+     */
+    private fun withAdbFirst(dirs: List<String>, adbDir: String): List<String> {
+        val own = dirs.indexOf(adbDir)
+        val other = dirs.indexOfFirst { it != adbDir && File(it, fileName("adb")).isFile }
+        return when {
+            other < 0 -> if (own < 0) dirs + adbDir else dirs
+            own in 0 until other -> dirs
+            else -> dirs.take(other) + adbDir + dirs.drop(other).filterNot { it == adbDir }
+        }
     }
+
+    private fun fileName(name: String): String = if (isWindows()) "$name.exe" else name
+
+    /** the first [name] on the extended `PATH` (with `.exe` on Windows), or null. */
+    fun find(name: String): String? = findAll(name).firstOrNull()
+
+    /** every [name] on the extended `PATH`, in order, leaving out a second link to the same file. */
+    fun findAll(name: String): List<String> = (extraDirs() + currentDirs(System.getenv()))
+        .map { File(it, fileName(name)) }
+        .filter { it.isFile && it.canExecute() }
+        .distinctBy { file -> runCatching { file.canonicalPath }.getOrDefault(file.absolutePath) }
+        .map { it.absolutePath }
 }

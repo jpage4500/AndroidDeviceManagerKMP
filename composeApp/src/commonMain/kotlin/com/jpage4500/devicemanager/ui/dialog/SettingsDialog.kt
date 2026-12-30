@@ -822,8 +822,9 @@ private fun ScrcpyPathSetting() {
 }
 
 /**
- * which adb this app runs — the one picked, or the one found on `PATH` — and under it the version
- * that binary reports, which is also how anyone can tell the path works.
+ * which adb this app runs — the one picked, or the newest found on `PATH` — and under it the version
+ * that binary reports, which is also how anyone can tell the path works. With none picked and more
+ * than one found, the version says how many it was chosen from.
  *
  * picking a different one while a server from another adb is running offers to restart it with the
  * new one: otherwise the choice would only apply the next time something started a server.
@@ -835,14 +836,17 @@ private fun AdbPathSetting() {
     val labelText = stringResource(Res.string.settings_adb_path)
     val configured = SettingsManager.getString(AppPref.ADB_PATH)?.takeIf { it.isNotBlank() }
 
-    // both off the UI thread: resolving stats a handful of folders, and the version runs adb
+    // all off the UI thread: finding them stats a handful of folders, and a version runs adb
     var checked by remember(configured) { mutableStateOf(false) }
+    var found by remember(configured) { mutableStateOf(0) }
     var path by remember(configured) { mutableStateOf<String?>(null) }
     var version by remember(configured) { mutableStateOf<String?>(null) }
     LaunchedEffect(configured) {
         withContext(ioDispatcher) {
             path = AdbServerHost.resolve(configured)
             version = path?.let { AdbServerHost.version(it) }
+            // a picked adb wasn't chosen from anything
+            found = if (path == configured) 0 else AdbServerHost.installed().size
         }
         checked = true
     }
@@ -889,7 +893,8 @@ private fun AdbPathSetting() {
         valueText = when {
             !checked -> checking
             path == null -> notFound
-            else -> version ?: notFound
+            else -> version?.let { if (found > 1) stringResource(Res.string.settings_adb_newest_of, it, found) else it }
+                ?: notFound
         },
         onClick = {},
     )
