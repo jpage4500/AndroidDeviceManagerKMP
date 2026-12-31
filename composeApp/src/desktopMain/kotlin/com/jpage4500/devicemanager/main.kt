@@ -143,7 +143,7 @@ private fun ApplicationScope.DeviceWindow(appWindow: AppWindow) {
                 }
         }
 
-        // the tray acts from outside every window, so it asks for its window to come forward
+        // asked to come forward: by the tray, or by opening something this window already shows
         LaunchedEffect(window) {
             WindowManager.raise.filter { it == appWindow.id }.collect {
                 if (window.isMinimized) window.isMinimized = false

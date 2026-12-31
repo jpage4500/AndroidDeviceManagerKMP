@@ -82,7 +82,8 @@ bar in `DeviceHeader.kt`):
 
 **Header** — the title, filter chips (names only, no counts), search (just start typing), refresh and
 Connect. The Swing toolbar is gone: Settings is in the sidebar, and everything that acts on a device
-is in the selection bar, the row's menu, or both.
+is in the selection bar, the row's menu, or both. As the window narrows the chips give up their width
+first, then the search box shrinks, then the title; Connect is always whole and on one line.
 
 **Chips** count problems, so the row reads as the desk's health — on a good day it's All on its own.
 Past All: Needs attention (offline, unauthorized, booting; red dot), Not charging (USB, battery read,

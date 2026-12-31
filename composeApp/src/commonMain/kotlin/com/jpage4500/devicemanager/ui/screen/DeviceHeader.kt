@@ -182,78 +182,105 @@ fun DeviceHeader(
     onDetails: () -> Unit,
     onRefresh: () -> Unit,
 ) {
+    // what gives way as the window narrows is decided by nesting: a Row measures its unweighted
+    // children first and hands the weighted one what's left. So Connect is always whole, then the
+    // icon buttons, then the title; the search box shrinks, and the chips go before it does
     Row(
         Modifier.fillMaxWidth().height(Dimens.pageHeaderHeight).padding(horizontal = Dimens.pageGutter),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
     ) {
-        Text(
-            stringResource(Res.string.devices),
-            fontSize = Dimens.pageTitleSize,
-            fontWeight = FontWeight.Bold,
-            color = Colors.primaryText,
-            modifier = Modifier.padding(end = Dimens.gap),
-        )
-        // the chips take what the controls on the right leave and scroll inside it, so a narrow
-        // window or a bad day's worth of chips never pushes Search and Connect off the edge
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
         ) {
-            if (devices.isNotEmpty()) DeviceChip.entries.forEach { entry ->
-                val count = devices.count { entry.matches(it, staleBeforeMs) }
-                if (entry == DeviceChip.ALL || entry == chip || count in 1 until devices.size) {
-                    val dot = when {
-                        entry == DeviceChip.ALL -> null
-                        entry.alert -> Colors.chipAlert
-                        else -> Colors.chipWarn
-                    }
-                    FilterChip(
-                        label = stringResource(entry.label),
-                        leading = dot?.let { { Box(Modifier.size(Dimens.chipDot).background(it, CircleShape)) } },
-                        on = entry == chip,
-                        onClick = { onChip(if (entry == chip) DeviceChip.ALL else entry) },
-                    )
-                }
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
+            ) {
+                Text(
+                    stringResource(Res.string.devices),
+                    fontSize = Dimens.pageTitleSize,
+                    fontWeight = FontWeight.Bold,
+                    color = Colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = Dimens.gap),
+                )
+                DeviceChips(devices, chip, onChip, staleBeforeMs, Modifier.weight(1f))
+                if (devices.isNotEmpty()) SearchBox(filter, onFilterChange, filterFocus, onFilterFocused)
             }
-            // the groups the devices fall into, after the problems — plus the one that's on, kept
-            // even once nothing matches it so it can be turned off
-            // only the custom columns on show: a hidden one is something nobody's looking at
-            val shownColumns by DeviceTableState.visible.collectAsState()
-            val columns = remember(shownColumns) { shownColumns.filterIsInstance<CustomColumn>() }
-            val found = remember(devices, columns) { groupChips(devices, columns) }
-            val groups = if (chip is GroupChip && found.none { it.first == chip }) {
-                found + (chip to devices.count { chip.matches(it, staleBeforeMs) })
-            } else found
-            if (devices.isNotEmpty() && groups.isNotEmpty()) {
-                Box(Modifier.width(Dimens.hairline).height(Dimens.headerSeparator).background(Colors.divider))
-                groups.forEach { (group, _) ->
-                    val tagTint = if (group == chip) Colors.chipOnText else Colors.secondaryText
-                    val field = group.field
-                    FilterChip(
-                        label = when (field) {
-                            is FixedGroupField -> stringResource(field.label, group.value)
-                            is ColumnGroupField -> stringResource(Res.string.chip_column, field.label, group.value)
-                        },
-                        // a custom field holds whatever was typed into it, so the tag says where
-                        // the value came from
-                        leading = if (field == FixedGroupField.OS) null else ({
-                            PathIcon(GlyphPaths.TAG, size = Dimens.chipIcon, tint = tagTint)
-                        }),
-                        on = group == chip,
-                        onClick = { onChip(if (group == chip) DeviceChip.ALL else group) },
-                    )
-                }
+            if (devices.isNotEmpty()) {
+                DeviceViewToggle(view, onView)
+                IconBox(Res.drawable.about, stringResource(Res.string.sel_details), on = detailsOpen, onClick = onDetails)
             }
+            IconBox(Res.drawable.refresh, stringResource(Res.string.action_refresh), onClick = onRefresh)
         }
-        if (devices.isNotEmpty()) {
-            SearchBox(filter, onFilterChange, filterFocus, onFilterFocused)
-            DeviceViewToggle(view, onView)
-            IconBox(Res.drawable.about, stringResource(Res.string.sel_details), on = detailsOpen, onClick = onDetails)
-        }
-        IconBox(Res.drawable.refresh, stringResource(Res.string.action_refresh), onClick = onRefresh)
         PrimaryButton(Res.drawable.add, stringResource(Res.string.action_connect)) { WindowManager.openConnect() }
+    }
+}
+
+/** the header's filter chips, scrolling sideways inside whatever width the header has left. */
+@Composable
+private fun DeviceChips(
+    devices: List<Device>,
+    chip: DeviceFilter,
+    onChip: (DeviceFilter) -> Unit,
+    staleBeforeMs: Long,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
+    ) {
+        if (devices.isNotEmpty()) DeviceChip.entries.forEach { entry ->
+            val count = devices.count { entry.matches(it, staleBeforeMs) }
+            if (entry == DeviceChip.ALL || entry == chip || count in 1 until devices.size) {
+                val dot = when {
+                    entry == DeviceChip.ALL -> null
+                    entry.alert -> Colors.chipAlert
+                    else -> Colors.chipWarn
+                }
+                FilterChip(
+                    label = stringResource(entry.label),
+                    leading = dot?.let { { Box(Modifier.size(Dimens.chipDot).background(it, CircleShape)) } },
+                    on = entry == chip,
+                    onClick = { onChip(if (entry == chip) DeviceChip.ALL else entry) },
+                )
+            }
+        }
+        // the groups the devices fall into, after the problems — plus the one that's on, kept
+        // even once nothing matches it so it can be turned off
+        // only the custom columns on show: a hidden one is something nobody's looking at
+        val shownColumns by DeviceTableState.visible.collectAsState()
+        val columns = remember(shownColumns) { shownColumns.filterIsInstance<CustomColumn>() }
+        val found = remember(devices, columns) { groupChips(devices, columns) }
+        val groups = if (chip is GroupChip && found.none { it.first == chip }) {
+            found + (chip to devices.count { chip.matches(it, staleBeforeMs) })
+        } else found
+        if (devices.isNotEmpty() && groups.isNotEmpty()) {
+            Box(Modifier.width(Dimens.hairline).height(Dimens.headerSeparator).background(Colors.divider))
+            groups.forEach { (group, _) ->
+                val tagTint = if (group == chip) Colors.chipOnText else Colors.secondaryText
+                val field = group.field
+                FilterChip(
+                    label = when (field) {
+                        is FixedGroupField -> stringResource(field.label, group.value)
+                        is ColumnGroupField -> stringResource(Res.string.chip_column, field.label, group.value)
+                    },
+                    // a custom field holds whatever was typed into it, so the tag says where
+                    // the value came from
+                    leading = if (field == FixedGroupField.OS) null else ({
+                        PathIcon(GlyphPaths.TAG, size = Dimens.chipIcon, tint = tagTint)
+                    }),
+                    on = group == chip,
+                    onClick = { onChip(if (group == chip) DeviceChip.ALL else group) },
+                )
+            }
+        }
     }
 }
 
@@ -296,6 +323,7 @@ private fun SearchBox(
     val shape = RoundedCornerShape(Dimens.navCorner)
     Row(
         Modifier
+            // at most: the header hands it less when the window is narrow
             .width(Dimens.searchWidth)
             .height(Dimens.controlHeight)
             .clip(shape)
@@ -366,7 +394,14 @@ fun PrimaryButton(icon: DrawableResource?, label: String, onClick: () -> Unit) {
             AppIcon(icon, size = Dimens.icon, tint = Colors.onPrimaryButton)
             Spacer(Modifier.width(Dimens.liveDot))
         }
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Colors.onPrimaryButton)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = Colors.onPrimaryButton,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

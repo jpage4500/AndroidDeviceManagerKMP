@@ -14,6 +14,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import com.jpage4500.devicemanager.resources.*
@@ -359,7 +360,13 @@ private fun FilterDecoration(empty: Boolean, hint: String, onClear: () -> Unit, 
         Spacer(Modifier.width(5.dp))
         Box(Modifier.weight(1f)) {
             if (empty) {
-                Text(hint, style = MaterialTheme.typography.bodySmall, color = Colors.secondaryText)
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Colors.secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             field()
         }

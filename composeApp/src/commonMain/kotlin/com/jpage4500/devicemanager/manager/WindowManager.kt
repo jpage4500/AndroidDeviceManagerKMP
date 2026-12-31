@@ -125,8 +125,9 @@ object WindowManager {
     }
 
     // a window id the entry point should bring to the front. a flow rather than a call because only
-    // the window itself holds the OS handle that can do it
-    private val _raise = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    // the window itself holds the OS handle that can do it. buffered because mirroring a selection
+    // raises every mirror already open in one go, and tryEmit drops what doesn't fit
+    private val _raise = MutableSharedFlow<Long>(extraBufferCapacity = 64)
     val raise: SharedFlow<Long> = _raise.asSharedFlow()
 
     /**
@@ -173,6 +174,7 @@ object WindowManager {
         val existing = _windows.value.firstOrNull { it.content == content }
         if (existing != null) {
             activeWindowId = existing.id
+            _raise.tryEmit(existing.id)
             return existing.id
         }
         return openWindow(content, placementFor(content, from))

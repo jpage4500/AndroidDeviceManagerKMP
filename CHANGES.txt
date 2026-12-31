@@ -452,3 +452,6 @@
 - Files: fixed installing a large APK being reported as failed after 15 seconds
 12/31
 - History: lists only how each action ended, not every step along the way
+- Devices: Connect brings its window to the front when it's already open
+- Mirror: mirroring a device that's already mirrored brings its window to the front
+- Devices: the search box shrinks in a narrow window so the Connect button stays whole

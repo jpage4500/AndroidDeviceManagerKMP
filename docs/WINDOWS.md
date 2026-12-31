@@ -16,8 +16,9 @@ Two things follow from that shape and are easy to lose:
   happened. `WindowManager.recordBounds` is fed from a `snapshotFlow` on every frame of a drag and
   writes nothing to disk; persistence needs a settings store first.
 
-`openMirror` raises an already-open mirror rather than opening a second window on the same device.
-Any future window kind should do the same — a command that silently does nothing because the window
+`openMirror`, `openConnect` and `openMessage` raise the window already showing that content rather
+than opening a second one: `WindowManager.openOnce` emits its id on the `raise` flow, and the window
+un-minimizes itself and comes to the front. Any future window kind should go through it too — a command that silently does nothing because the window
 is behind another one reads as a dead shortcut.
 
 ## What isn't built yet
