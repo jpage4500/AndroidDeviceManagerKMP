@@ -32,7 +32,7 @@ object InstallManager {
      * put each of [files] on each of [deviceIds] — an APK installs, anything else is copied.
      *
      * one bar for the lot: it fills once across every file and device, and the steps along the way
-     * go through [StatusManager.progress] so History gets a start and a result rather than a line
+     * go through [StatusManager.progress] so History gets the result rather than a line
      * per device. Failures wait for the result, whose detail has every device's outcome.
      */
     suspend fun send(deviceIds: List<String>, files: List<LocalFile>) {

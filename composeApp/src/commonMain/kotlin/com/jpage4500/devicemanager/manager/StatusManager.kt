@@ -29,7 +29,7 @@ data class StatusEvent(
  * the running commentary in the status bar, and the history behind it.
  *
  * separate from [ToastManager]: a toast interrupts, this doesn't. Commands that take a moment say so
- * here, and what they said stays in [history] so "what just happened?" has an answer.
+ * here, and how they ended stays in [history] so "what just happened?" has an answer.
  */
 object StatusManager {
     private const val MAX_HISTORY = 100
@@ -49,6 +49,10 @@ object StatusManager {
     private val _history = MutableStateFlow<List<StatusEvent>>(emptyList())
     val history: StateFlow<List<StatusEvent>> = _history.asStateFlow()
 
+    /**
+     * say something on the bar. Only a finished event ([StatusEvent.isTerminal]) goes in [history]:
+     * "Installing…" above the "Installed" that followed it tells nobody anything.
+     */
     fun post(
         label: String,
         progress: Int = -1,
@@ -60,7 +64,7 @@ object StatusManager {
         _current.value = event
         // newest first, so the history dialog reads top-down. `update`, because the device tracker
         // posts from whichever thread its list arrived on
-        _history.update { (listOf(event) + it).take(MAX_HISTORY) }
+        if (event.isTerminal) _history.update { (listOf(event) + it).take(MAX_HISTORY) }
 
         revertJob?.cancel()
         if (event.isTerminal) {
@@ -72,9 +76,9 @@ object StatusManager {
     }
 
     /**
-     * move a running event along without adding to [history] — for a transfer that reports every
-     * chunk, which as [post]s would be a history line per percent. held under 100, since 100 is
-     * what ends an event, and the caller's [post] is what says it finished.
+     * move a running event along — for a transfer that reports every chunk. held under 100, since
+     * 100 is what ends an event and puts it in [history], and the caller's [post] is what says it
+     * finished.
      */
     fun progress(label: String, progress: Int, transfer: Boolean = false) {
         revertJob?.cancel()

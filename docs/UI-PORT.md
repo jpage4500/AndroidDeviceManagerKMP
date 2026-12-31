@@ -179,9 +179,11 @@ editor rather than Finder). The status fills green — red on an error — behin
 the Swing label does, and opens **History**: `StatusManager.history`, newest first, the last 100, in a
 `DataTable` with a filter field. Rows multi-select and copy from the right-click menu; a double-click
 opens the line's `detail` — what a summary stands for, such as an install's one line per device —
-which the bar itself never shows. The device tracker posts a line whenever a device connects,
-disconnects or drops offline, so History answers "when did that cable go?". A connection's first
-list is one "N devices found" line instead, or 45 devices at startup would fill half of History.
+which the bar itself never shows. **Only how something ended goes in** — a running line
+("Installing…", "Connecting to…") shows on the bar and is gone. The device tracker posts a line
+whenever a device connects, disconnects or drops offline, so History answers "when did that cable
+go?". A connection's first list is one "N devices found" line instead, or 45 devices at startup would
+fill half of History.
 
 ### The table is the piece with no shortcut
 
@@ -1128,7 +1130,7 @@ A send is **one bar from start to finish**, whatever it holds: every file on eve
 each (pushed, installed), under a label that names the file and the device or the count of them.
 `installBytes` therefore runs its commands through `exec`, not `runCommand`, which would post a
 status line of its own over the bar; `DeviceManager.whileBusy` still marks the row being worked on.
-History gets the start and the result, with each device's outcome in the result's detail. The push
+History gets the result alone, with each device's outcome in its detail. The push
 itself reports no progress, so one device's bar goes 0, 50, done.
 
 **Installs, copies, uploads, downloads, deletes and renames each log a line before and a line after**:

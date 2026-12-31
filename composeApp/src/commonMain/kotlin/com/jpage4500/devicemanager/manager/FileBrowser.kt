@@ -410,20 +410,27 @@ class FileBrowser(private val deviceId: String) {
 
     private suspend fun installOnDevice(file: DeviceFile): Result<Unit> {
         val scratch = Utils.shellQuote("$SCRATCH/${file.name}")
-        val output = DeviceManager.runCommand(
-            deviceId = deviceId,
-            command = "cp ${Utils.shellQuote(file.path)} $scratch && pm install -r -d $scratch; rm -f $scratch",
-            label = "Installing on",
-            // pm doesn't answer until dexopt is done, which a big APK can take past the usual 15s
-            timeoutMs = AdbStream.INSTALL_MS,
-        ).getOrElse { return Result.failure(it) }
+        val name = DeviceManager.nameOf(deviceId)
+        StatusManager.post("Installing ${file.name} on $name", progress = 0)
+        // exec, not runCommand: that posts a result of its own, and pm's answer is the one that counts
+        val output = DeviceManager.whileBusy(deviceId) {
+            DeviceManager.exec(
+                deviceId = deviceId,
+                command = "cp ${Utils.shellQuote(file.path)} $scratch && pm install -r -d $scratch; rm -f $scratch",
+                // pm doesn't answer until dexopt is done, which a big APK can take past the usual 15s
+                timeoutMs = AdbStream.INSTALL_MS,
+            )
+        }.getOrElse {
+            StatusManager.post("${file.name} on $name: ${it.message}", isError = true)
+            return Result.failure(it)
+        }
         // pm prints "Success" or "Failure [REASON]"; exec doesn't carry the exit code
         return if (output.contains("Success", ignoreCase = true)) {
-            StatusManager.post("Installed ${file.name}", progress = 100)
+            StatusManager.post("Installed ${file.name} on $name", progress = 100)
             Result.success(Unit)
         } else {
             val reason = output.trim().lineSequence().lastOrNull().orEmpty()
-            StatusManager.post("${file.name}: $reason", isError = true)
+            StatusManager.post("${file.name} on $name: $reason", isError = true)
             Result.failure(IllegalStateException(reason))
         }
     }
