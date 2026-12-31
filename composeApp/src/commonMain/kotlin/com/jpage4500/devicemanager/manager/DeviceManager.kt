@@ -904,14 +904,19 @@ object DeviceManager {
     ): Result<T> {
         val name = nameOf(deviceId)
         StatusManager.post("$label $name", progress = 0)
-        _busy.value = _busy.value + deviceId
+        return whileBusy(deviceId, block).also { result ->
+            result.onSuccess { StatusManager.post("$label $name", progress = 100) }
+            result.onFailure { StatusManager.post("$label $name: ${it.message}", isError = true) }
+        }
+    }
+
+    /** run [block] with the device's row marked busy — for work whose caller has its own status line. */
+    suspend fun <T> whileBusy(deviceId: String, block: suspend () -> T): T {
+        _busy.update { it + deviceId }
         return try {
-            block().also { result ->
-                result.onSuccess { StatusManager.post("$label $name", progress = 100) }
-                result.onFailure { StatusManager.post("$label $name: ${it.message}", isError = true) }
-            }
+            block()
         } finally {
-            _busy.value = _busy.value - deviceId
+            _busy.update { it - deviceId }
         }
     }
 

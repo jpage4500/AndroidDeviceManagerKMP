@@ -82,7 +82,8 @@ bar in `DeviceHeader.kt`):
 
 **Header** — the title, filter chips (names only, no counts), search (just start typing), refresh and
 Connect. The Swing toolbar is gone: Settings is in the sidebar, and everything that acts on a device
-is in the selection bar, the row's menu, or both.
+is in the selection bar, the row's menu, or both. As the window narrows the chips give up their width
+first, then the search box shrinks, then the title; Connect is always whole and on one line.
 
 **Chips** count problems, so the row reads as the desk's health — on a good day it's All on its own.
 Past All: Needs attention (offline, unauthorized, booting; red dot), Not charging (USB, battery read,
@@ -179,9 +180,11 @@ editor rather than Finder). The status fills green — red on an error — behin
 the Swing label does, and opens **History**: `StatusManager.history`, newest first, the last 100, in a
 `DataTable` with a filter field. Rows multi-select and copy from the right-click menu; a double-click
 opens the line's `detail` — what a summary stands for, such as an install's one line per device —
-which the bar itself never shows. The device tracker posts a line whenever a device connects,
-disconnects or drops offline, so History answers "when did that cable go?". A connection's first
-list is one "N devices found" line instead, or 45 devices at startup would fill half of History.
+which the bar itself never shows. **Only how something ended goes in** — a running line
+("Installing…", "Connecting to…") shows on the bar and is gone. The device tracker posts a line
+whenever a device connects, disconnects or drops offline, so History answers "when did that cable
+go?". A connection's first list is one "N devices found" line instead, or 45 devices at startup would
+fill half of History.
 
 ### The table is the piece with no shortcut
 
@@ -1120,9 +1123,19 @@ useful for iterating on a build.
 
 `pm install` gets `AdbStream.INSTALL_MS` (5 minutes) rather than the 15 seconds every other command
 gets: it doesn't answer until dexopt is done, and a big APK on a busy device can take longer than
-15s. It runs with `2>&1` because pm writes `Error:` lines to stderr. A failure's line in the
+15s. Files › Install, for an APK already on the device, gets the same. `InstallManager`'s runs with `2>&1` because pm writes `Error:` lines to stderr. A failure's line in the
 summary carries the device's serial as well as its name, since a bench is mostly one model, and its
 reason is pm's last line or the adb error (a timeout, a device that dropped). It is never blank.
+
+A send is **one bar from start to finish**, whatever it holds: every file on every device, two steps
+each (pushed, installed), under a label that names the file and the device or the count of them.
+`installBytes` therefore runs its commands through `exec`, not `runCommand`, which would post a
+status line of its own over the bar; `DeviceManager.whileBusy` still marks the row being worked on.
+History gets the result alone, with each device's outcome in its detail. The push
+itself reports no progress, so one device's bar goes 0, 50, done.
+
+**Installs, copies, uploads, downloads, deletes and renames each log a line before and a line after**:
+the file and its size, each device's name and serial, then how many worked and how long it took.
 
 The local-file platform seams, all no-ops on mobile — the save, open and reveal ones came later, with saving a log:
 

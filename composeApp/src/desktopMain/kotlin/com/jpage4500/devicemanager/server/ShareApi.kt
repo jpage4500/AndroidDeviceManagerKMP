@@ -182,9 +182,13 @@ internal object ShareApi {
         val bytes = uploadedBytes(request)
         if (bytes.isEmpty()) return badRequest("No file data received")
         log.i("install: ${Utils.bytesToDisplayString(bytes.size.toLong())} APK from ${request.remoteIp} on ${devices.joinToString { it.serial }}")
+        val timer = Timer()
+        val label = "Installing an APK on ${devices.singleOrNull()?.displayName ?: "${devices.size} devices"}"
+        StatusManager.post(label, progress = 0)
         var allOk = true
         val marks = mutableListOf<String>()
-        for (device in devices) {
+        devices.forEachIndexed { index, device ->
+            StatusManager.progress(label, index * 100 / devices.size)
             val result = InstallManager.installBytes(device.id, bytes, INSTALL_NAME)
             if (result.isFailure) {
                 allOk = false
@@ -193,7 +197,13 @@ internal object ShareApi {
             marks += "${if (result.isSuccess) "✅" else "❌"} ${device.serial}"
         }
         val summary = marks.joinToString(", ")
-        log.d("install: $summary")
+        log.i("install: done in ${timer.desc()}: $summary")
+        StatusManager.post(
+            label = "Installed an APK on ${marks.count { it.startsWith("✅") }} of ${devices.size}",
+            progress = 100,
+            isError = !allOk,
+            detail = marks.joinToString("\n"),
+        )
         return ShareResponse.text(summary, if (allOk) HttpStatusCode.OK else HttpStatusCode.BadRequest)
     }
 
@@ -210,13 +220,14 @@ internal object ShareApi {
         val name = request.param("file")
         if (path == null || name == null) return badRequest("Missing path, or file parameter")
         val target = joinPath(path, name)
+        val timer = Timer()
         val result = DeviceManager.pullFile(device.id, target)
         val bytes = result.getOrNull()
         if (bytes == null || bytes.isEmpty()) {
             log.w("download: ${device.serial} $target to ${request.remoteIp}: ${result.exceptionOrNull()?.message ?: "empty"}")
             return notFound("File not found on device")
         }
-        log.i("download: ${device.serial} $target to ${request.remoteIp}, ${Utils.bytesToDisplayString(bytes.size.toLong())}")
+        log.i("download: ${device.serial} $target to ${request.remoteIp}, ${Utils.bytesToDisplayString(bytes.size.toLong())} in ${timer.desc()}")
         val type = ContentType.defaultForFileExtension(name.substringAfterLast('.', "")).toString()
         return ShareResponse(HttpStatusCode.OK, type, bytes, mapOf("Content-Disposition" to attachment(name)))
     }
@@ -229,8 +240,10 @@ internal object ShareApi {
         if (bytes.isEmpty()) return badRequest("No file data received")
         val target = joinPath(path, name)
         log.i("upload: ${device.serial} $target from ${request.remoteIp}, ${Utils.bytesToDisplayString(bytes.size.toLong())}")
+        val timer = Timer()
         return DeviceManager.pushFile(device.id, bytes, target).fold(
             onSuccess = {
+                log.i("upload: ${device.serial} $target done in ${timer.desc()}")
                 ShareResponse.json(buildJsonObject {
                     put("success", true)
                     put("message", "File uploaded successfully")
@@ -238,7 +251,7 @@ internal object ShareApi {
                 }.toString())
             },
             onFailure = {
-                log.w("upload: ${device.serial} $target: ${it.message}")
+                log.w("upload: ${device.serial} $target failed after ${timer.desc()}: ${it.message}")
                 ShareResponse.text("Error uploading file: ${it.message}", HttpStatusCode.InternalServerError)
             },
         )

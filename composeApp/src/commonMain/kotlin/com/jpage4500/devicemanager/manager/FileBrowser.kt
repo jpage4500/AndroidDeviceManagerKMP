@@ -1,6 +1,7 @@
 package com.jpage4500.devicemanager.manager
 
 import androidx.compose.ui.unit.*
+import com.jpage4500.devicemanager.adb.*
 import com.jpage4500.devicemanager.data.*
 import com.jpage4500.devicemanager.util.*
 import kotlinx.coroutines.*
@@ -335,6 +336,8 @@ class FileBrowser(private val deviceId: String) {
         val saved = mutableListOf<String>()
         val failed = mutableListOf<String>()
         val total = files.sumOf { it.size.coerceAtLeast(0) }
+        val timer = Timer()
+        log.i("download: ${fileCount(files.size)} (${Utils.bytesToDisplayString(total)}) from ${describeDevice()}: ${describe(files.map { it.path })}")
         var before = 0L
         var shown = 0
         StatusManager.post(label, progress = 0, transfer = true)
@@ -359,6 +362,7 @@ class FileBrowser(private val deviceId: String) {
                 }
             before += file.size.coerceAtLeast(0)
         }
+        log.i("download: ${saved.size} of ${fileCount(files.size)} from ${describeDevice()} in ${timer.desc()}")
         when {
             failed.isEmpty() && saved.size == 1 ->
                 StatusManager.post("Downloaded ${saved[0].substringAfterLast('/').substringAfterLast('\\')}", progress = 100)
@@ -375,18 +379,24 @@ class FileBrowser(private val deviceId: String) {
 
     suspend fun delete(files: List<DeviceFile>): Result<Unit> {
         val quoted = files.joinToString(" ") { Utils.shellQuote(it.path) }
-        return DeviceManager.runCommand(deviceId, "rm -rf $quoted", "Deleting on").map { }
+        return logged("delete", describe(files.map { it.path })) {
+            DeviceManager.runCommand(deviceId, "rm -rf $quoted", "Deleting on").map { }
+        }
     }
 
     suspend fun newFolder(name: String): Result<Unit> {
-        val target = Utils.shellQuote("${_path.value.trimEnd('/')}/$name")
-        return DeviceManager.runCommand(deviceId, "mkdir -p $target", "Creating folder on").map { }
+        val target = "${_path.value.trimEnd('/')}/$name"
+        return logged("newFolder", target) {
+            DeviceManager.runCommand(deviceId, "mkdir -p ${Utils.shellQuote(target)}", "Creating folder on").map { }
+        }
     }
 
     suspend fun rename(file: DeviceFile, name: String): Result<Unit> {
         val parent = file.path.substringBeforeLast('/', "").ifEmpty { "" }
         val target = Utils.shellQuote("$parent/$name")
-        return DeviceManager.runCommand(deviceId, "mv ${Utils.shellQuote(file.path)} $target", "Renaming on").map { }
+        return logged("rename", "${file.path} to $name") {
+            DeviceManager.runCommand(deviceId, "mv ${Utils.shellQuote(file.path)} $target", "Renaming on").map { }
+        }
     }
 
     /**
@@ -395,21 +405,32 @@ class FileBrowser(private val deviceId: String) {
      * copied to the scratch folder first, as [InstallManager] pushes there: `pm` runs as the system
      * and on recent Android can't read shared storage, where a downloaded APK usually sits.
      */
-    suspend fun install(file: DeviceFile): Result<Unit> {
+    suspend fun install(file: DeviceFile): Result<Unit> =
+        logged("install", "${file.path} (${Utils.bytesToDisplayString(file.size)})") { installOnDevice(file) }
+
+    private suspend fun installOnDevice(file: DeviceFile): Result<Unit> {
         val scratch = Utils.shellQuote("$SCRATCH/${file.name}")
-        val output = DeviceManager.runCommand(
-            deviceId = deviceId,
-            command = "cp ${Utils.shellQuote(file.path)} $scratch && pm install -r -d $scratch; rm -f $scratch",
-            label = "Installing on",
-        ).getOrElse { return Result.failure(it) }
+        val name = DeviceManager.nameOf(deviceId)
+        StatusManager.post("Installing ${file.name} on $name", progress = 0)
+        // exec, not runCommand: that posts a result of its own, and pm's answer is the one that counts
+        val output = DeviceManager.whileBusy(deviceId) {
+            DeviceManager.exec(
+                deviceId = deviceId,
+                command = "cp ${Utils.shellQuote(file.path)} $scratch && pm install -r -d $scratch; rm -f $scratch",
+                // pm doesn't answer until dexopt is done, which a big APK can take past the usual 15s
+                timeoutMs = AdbStream.INSTALL_MS,
+            )
+        }.getOrElse {
+            StatusManager.post("${file.name} on $name: ${it.message}", isError = true)
+            return Result.failure(it)
+        }
         // pm prints "Success" or "Failure [REASON]"; exec doesn't carry the exit code
         return if (output.contains("Success", ignoreCase = true)) {
-            StatusManager.post("Installed ${file.name}", progress = 100)
+            StatusManager.post("Installed ${file.name} on $name", progress = 100)
             Result.success(Unit)
         } else {
             val reason = output.trim().lineSequence().lastOrNull().orEmpty()
-            log.w("install: ${file.path}: $reason")
-            StatusManager.post("${file.name}: $reason", isError = true)
+            StatusManager.post("${file.name} on $name: $reason", isError = true)
             Result.failure(IllegalStateException(reason))
         }
     }
@@ -418,17 +439,25 @@ class FileBrowser(private val deviceId: String) {
     suspend fun upload(files: List<LocalFile>): Int {
         val folder = _path.value.trimEnd('/')
         var sent = 0
+        val timer = Timer()
+        val size = Utils.bytesToDisplayString(files.sumOf { it.size })
+        log.i("upload: ${fileCount(files.size)} ($size) to ${describeDevice()} $folder: ${describe(files.map { it.name })}")
         files.forEachIndexed { index, file ->
             StatusManager.post("Uploading ${fileCount(files.size)}…", progress = index * 100 / files.size, transfer = true)
             val bytes = readLocalFile(file.path)
             if (bytes == null) {
+                log.w("upload: couldn't read ${file.path}")
                 StatusManager.post("Couldn't read ${file.name}", isError = true)
                 return@forEachIndexed
             }
             DeviceManager.pushFile(deviceId, bytes, "$folder/${file.name}")
                 .onSuccess { sent++ }
-                .onFailure { StatusManager.post("${file.name}: ${it.message}", isError = true) }
+                .onFailure {
+                    log.w("upload: ${file.name}: ${it.message}")
+                    StatusManager.post("${file.name}: ${it.message}", isError = true)
+                }
         }
+        log.i("upload: $sent of ${fileCount(files.size)} to ${describeDevice()} $folder in ${timer.desc()}")
         if (sent > 0) StatusManager.post("Uploaded $sent of ${files.size} to $folder", progress = 100)
         return sent
     }
@@ -444,14 +473,18 @@ class FileBrowser(private val deviceId: String) {
      */
     suspend fun downloadFolder(dir: DeviceFile): Result<String> {
         val root = dir.path.trimEnd('/')
+        val timer = Timer()
+        log.i("downloadFolder: $root from ${describeDevice()}")
         StatusManager.post("Downloading…", progress = 0, transfer = true)
         val listing = DeviceManager.exec(deviceId, "find ${Utils.shellQuote(root)} -type f")
             .getOrElse {
+                log.w("downloadFolder: $root failed after ${timer.desc()}: ${it.message}")
                 StatusManager.post("${dir.name}: ${it.message}", isError = true)
                 return Result.failure(it)
             }
         val remote = listing.lineSequence().map { it.trim() }.filter { it.startsWith("$root/") }.toList()
         if (remote.isEmpty()) {
+            log.w("downloadFolder: $root: no files, ${timer.desc()}")
             StatusManager.post("${dir.name}: nothing to download", isError = true)
             return Result.failure(IllegalStateException("no files in ${dir.name}"))
         }
@@ -478,6 +511,7 @@ class FileBrowser(private val deviceId: String) {
             if (ok) saved++ else log.w("downloadFolder: couldn't write $relative")
         }
         val local = if (base == null) StorageManager.getAbsolutePath(PATH_DOWNLOADS, name) ?: name else "$base/$name"
+        log.i("downloadFolder: $root: $saved of ${fileCount(remote.size)} to $local in ${timer.desc()}")
         if (saved == remote.size) {
             StatusManager.post("Downloaded ${dir.name}: $saved files", progress = 100)
         } else {
@@ -485,6 +519,20 @@ class FileBrowser(private val deviceId: String) {
         }
         return Result.success(local)
     }
+
+    /** a line before [block] saying what it's about to do and where, and one after with how it went. */
+    private suspend fun logged(action: String, what: String, block: suspend () -> Result<Unit>): Result<Unit> {
+        val timer = Timer()
+        log.i("$action: $what on ${describeDevice()}")
+        return block()
+            .onSuccess { log.i("$action: done in ${timer.desc()}") }
+            .onFailure { log.w("$action: $what failed after ${timer.desc()}: ${it.message}") }
+    }
+
+    private fun describeDevice(): String = "${DeviceManager.nameOf(deviceId)} (${Device.serialOf(deviceId)})"
+
+    /** names for a log line, cut short — a select-all in DCIM is thousands of them. */
+    private fun describe(names: List<String>): String = names.joinToString(limit = MAX_LOGGED)
 
     /** what a path is once the slashes are tidy — `/sdcard/` and `//sdcard` are the same folder. */
     private fun normalise(path: String): String {
@@ -494,6 +542,9 @@ class FileBrowser(private val deviceId: String) {
     }
 
     companion object {
+        /** how many files a log line names before it stops. */
+        private const val MAX_LOGGED = 10
+
         /** "1 file", "3 files" — the count a transfer's running label gives instead of a name. */
         fun fileCount(n: Int): String = if (n == 1) "1 file" else "$n files"
 
